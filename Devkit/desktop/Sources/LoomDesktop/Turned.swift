@@ -1,5 +1,6 @@
 import CLoomHost
 import Foundation
+import LoomCore
 
 extension Canvas {
     var place: Affine { frame.map { t.then($0) } ?? t }
@@ -48,8 +49,22 @@ extension Canvas {
     }
 }
 
+extension Painter {
+    func drawsOnlyOutline(_ e: Element, _ look: Look, _ shown: Moving?, _ t: Affine) -> Bool {
+        let s = e.style
+        guard !s.pathData.isEmpty, !e.hasChildren, !look.draws, t.isUniform, look.isOutlineOnly,
+              s.gradient == .null, s.backdrop == .null, s.mask == .null, s.ripple == nil else { return false }
+        guard let shown else { return look.blur == 0 && look.shadow == nil }
+        return (shown.blur ?? look.blur) == 0 && shown.shadow == nil && shown.revealMask == nil && shown.rectMask == nil && shown.reveal == nil && shown.pathMask == nil
+    }
+}
+
 extension Affine {
     fileprivate var detail: Double { max(magnitude, min(1, max(hypot(a, b), hypot(c, d)))) }
 
     fileprivate var finite: Affine? { [a, b, c, d, tx, ty].allSatisfy { Float($0).isFinite } ? self : nil }
+}
+
+extension Look {
+    fileprivate var isOutlineOnly: Bool { blend == nil && !isShaded && !hasParticleOverlay && !groups && !holdsBody && !hasMatrix }
 }

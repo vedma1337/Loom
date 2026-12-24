@@ -1,6 +1,7 @@
 @testable import LoomDesktop
 import CLoomHost
 import LoomCompiler
+import LoomCore
 import XCTest
 
 final class TurnedTests: XCTestCase {
@@ -17,6 +18,21 @@ final class TurnedTests: XCTestCase {
             let straight = try shot(view), shots = try [".rotation(180)", ".rotation(90)", ".rotation(20)", ".scale(x: -1, y: 1)", ".scale(x: 1, y: -1)", ".transform(matrix: [1, 0.3, -0.4, 1, 0, 0])", ".transform(matrix: [1.5, 0, 0, 0.8, 0, 0])"].map { try shot(view + $0) }
             XCTAssertEqual(Set(shots + [straight]).count, 8, view)
             XCTAssertEqual(straight, try shot(view + ".rotation(0)"), view)
+        }
+    }
+
+    func testATurnedPathIsDrawnWithoutALayerOnlyIfItIsAnOutline() throws {
+        let path = "Path(\"M4 4 L40 10 L20 30\").border(\"red\", 4).frame(width: 44, height: 34)"
+        let cases = [("", true), (".background(\"blue\")", true), (".stroke(start: 0.1, end: 0.7)", true), (".opacity(0.5)", true), (".blur(3)", false), (".shadow(radius: 4)", false),
+                     (".gradient(colors: [\"red\", \"blue\"])", false), (".mask(\"circle\")", false), (".blend(\"multiply\")", false)]
+        for (modifier, isOutline) in cases {
+            let screen = try Screen(document: LoomCompiler.compile("ZStack { \(path)\(modifier) }"), title: "", size: CGSize(width: 160, height: 120), state: [:])
+            func find(_ e: Element) -> Element? { e.style.pathData.isEmpty ? e.children.lazy.compactMap(find).first : e }
+            let painter = screen.painter, e = try XCTUnwrap(find(screen.runtime.root)), look = painter.look(e), turned = Affine.rotation(0.3).then(.scale(2, 2))
+            XCTAssertEqual(painter.drawsOnlyOutline(e, look, nil, turned), isOutline, modifier)
+            XCTAssertFalse(painter.drawsOnlyOutline(e, look, nil, Affine.scale(2, 1).then(turned)), modifier)
+            guard isOutline else { continue }
+            XCTAssertEqual(try shot(path + modifier + ".rotation(20)"), try shot("ZStack { \(path)\(modifier) Spacer() }.frame(width: 44, height: 34).rotation(20)"), modifier)
         }
     }
 

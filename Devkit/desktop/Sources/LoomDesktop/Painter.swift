@@ -652,7 +652,7 @@ final class Painter {
             blurDepth -= 1
         }
         let (seen, scrolled) = (showsGuarded, strips.count)
-        let turns = !c.t.isEven && (look.blend == nil || !c.t.isStraight)
+        let turns = !c.t.isEven && (look.blend == nil || !c.t.isStraight) && !drawsOnlyOutline(e, look, shown, c.t)
         func drawsTurned(_ c: Canvas) -> Bool {
             guard turns else { return false }
             if c.turned(visible, { compose(e, look, shown, $0, bounds, radii, resting: resting, $1) }) { return true }
