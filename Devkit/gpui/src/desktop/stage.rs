@@ -36,6 +36,7 @@ const PIXEL_TOLERANCE: f32 = 1. / 1024.;
 const PATH_CACHE_STEPS: usize = 12;
 const MAX_STEPS: usize = 1 << 20;
 const MITER_LIMIT: f32 = 10.;
+const PLAIN_REACH: f32 = 65536.;
 const STROKE_REACH: f32 = 4.;
 const SPARE_ITEM_BUFFERS: usize = 2;
 const SHRINK_ITEM_BYTES: usize = 16 * 1024;
@@ -114,7 +115,7 @@ enum Shape {
 
 #[derive(Clone)]
 struct Outline {
-    path: Path,
+    path: Option<Path>,
     bounds: Bounds<Pixels>,
     area: Bounds<Pixels>,
     key: u64,
@@ -154,11 +155,12 @@ struct CachedPath {
     cut: Option<Path>,
     stays: bool,
     whole: bool,
+    in_software: bool,
 }
 
 impl CachedPath {
     fn new(style: PathStyleKey, steps: &[Step], outline: &Outline) -> Self {
-        Self { style, steps: steps.to_vec(), outline: outline.clone(), cut: None, stays: false, whole: false }
+        Self { style, steps: steps.to_vec(), outline: outline.clone(), cut: None, stays: false, whole: false, in_software: false }
     }
 
     fn shown(&mut self, clip: Option<&Bounds<Pixels>>, make: impl FnOnce() -> Option<Path>) -> Outline {
@@ -173,7 +175,12 @@ impl CachedPath {
         if self.cut.is_none() {
             self.cut = make();
         }
-        Outline { path: self.cut.as_ref().unwrap_or(&outline.path).clone(), ..outline.clone() }
+        Outline { path: self.cut.as_ref().or(outline.path.as_ref()).cloned(), ..outline.clone() }
+    }
+
+    fn again(&mut self, in_software: bool, only_in_picture: bool, clip: Option<&Bounds<Pixels>>, make: impl FnOnce() -> Option<Path>) -> Outline {
+        self.in_software |= in_software;
+        if only_in_picture { self.outline.clone() } else { self.shown(clip, make) }
     }
 
     fn needs_cut(&self, clip: &Bounds<Pixels>) -> bool {
@@ -474,6 +481,10 @@ impl Stage {
 
     fn keeps_steps(&self, area: &Bounds<Pixels>) -> bool {
         self.draws_in_software() || !loom_glass_supported() && self.is_single || self.layers.reads(area)
+    }
+
+    fn only_in_picture(&self) -> bool {
+        !self.groups.is_empty() && !loom_glass_supported()
     }
 
     fn zooms(&mut self, scale: f32) -> bool {
@@ -855,8 +866,9 @@ impl Shape {
                 }
             }
             Shape::Path(outline, fill) => {
+                let Some(path) = &outline.path else { return };
                 fill.paint(stops, window, outline.bounds, outline.area, None, |window, background, _| {
-                    window.paint_path(outline.path.clone(), background);
+                    window.paint_path(path.clone(), background);
                 });
             }
             Shape::Text(id, line, x, baseline, scale, zooms, opacity, ink) => {
@@ -1360,6 +1372,15 @@ fn path_key(style: PathStyleKey, dash: &[Pixels], steps: &[Step]) -> u64 {
     hash
 }
 
+fn is_plain(steps: &[Step], width: f32) -> bool {
+    let is_near = |v: f32| v.abs() < PLAIN_REACH;
+    width < PLAIN_REACH && matches!(steps.first(), Some(Step::Move(..))) && steps.iter().all(|step| match *step {
+        Step::Move(x, y) | Step::Line(x, y) => is_near(x) && is_near(y),
+        Step::Cubic(values) => values.into_iter().all(is_near),
+        Step::Close => true,
+    })
+}
+
 fn build(s: &mut Stage, style: PathStyleKey, builder: impl FnOnce(PathBuilder, &[Pixels]) -> PathBuilder) -> Option<Outline> {
     if s.steps.is_empty() {
         return None;
@@ -1384,29 +1405,35 @@ fn build(s: &mut Stage, style: PathStyleKey, builder: impl FnOnce(PathBuilder, &
             return Some(outline);
         }
     }
+    let (in_software, only_in_picture) = (s.draws_in_software(), s.only_in_picture());
     if long {
         s.kept = key;
-        if let Some(cached) = s.long_paths.get_mut(&key).filter(|c| c.outlines(key, style, &s.steps)) {
-            return Some(cached.shown(s.clips.last(), || contours(&s.steps, builder(roomy(&s.steps), &s.dash))));
+        let is_usable = |c: &CachedPath| c.outlines(key, style, &s.steps) && (only_in_picture || c.outline.path.is_some());
+        if let Some(cached) = s.long_paths.get_mut(&key).filter(|c| is_usable(c)) {
+            return Some(cached.again(in_software, only_in_picture, s.clips.last(), || contours(&s.steps, builder(roomy(&s.steps), &s.dash))));
         }
-        if let Some(mut cached) = s.earlier_long_paths.remove(&key).filter(|c| c.outlines(key, style, &s.steps)) {
+        if let Some(mut cached) = s.earlier_long_paths.remove(&key).filter(is_usable) {
             cached.stays = true;
-            let outline = cached.shown(s.clips.last(), || contours(&s.steps, builder(roomy(&s.steps), &s.dash)));
+            let outline = cached.again(in_software, only_in_picture, s.clips.last(), || contours(&s.steps, builder(roomy(&s.steps), &s.dash)));
             s.long_paths.insert(key, cached);
             return Some(outline);
         }
     }
-    let Some(path) = contours(&s.steps, builder(roomy(&s.steps), &s.dash)) else {
-        s.kept = 0;
-        return None;
-    };
     let (width, reach) = match style {
         PathStyleKey::Fill(_) => (0., 0.),
         PathStyleKey::Stroke { width, join, miter, .. } => (f32::from_bits(width), if join == 0 { point_reach(&s.steps, f32::from_bits(miter)) } else { STROKE_REACH }),
     };
     let bounds = extent(&s.steps, width / 2.);
+    let path = if only_in_picture && is_plain(&s.steps, width) {
+        None
+    } else if let Some(path) = contours(&s.steps, builder(roomy(&s.steps), &s.dash)) {
+        Some(path)
+    } else {
+        s.kept = 0;
+        return None;
+    };
     let outline = Outline { path, bounds, area: bounds.dilate(px(reach * width / 2. + 1.)), key };
-    if let Some(index) = set {
+    if let Some(index) = set.filter(|_| outline.path.is_some()) {
         if s.paths.is_empty() {
             s.paths.resize_with(PATH_CACHE_SETS, || [None, None]);
         }
@@ -1415,7 +1442,7 @@ fn build(s: &mut Stage, style: PathStyleKey, builder: impl FnOnce(PathBuilder, &
         bucket[0] = Some(CachedPath::new(style, &s.steps, &outline));
     }
     if long {
-        s.long_paths.insert(key, CachedPath::new(style, &s.steps, &outline));
+        s.long_paths.insert(key, CachedPath { in_software, ..CachedPath::new(style, &s.steps, &outline) });
     }
     Some(outline)
 }
@@ -1485,14 +1512,16 @@ pub fn loom_path_again(kept: u64, color: u32) -> bool {
             s.clear_stops(s.stops.len());
             return true;
         };
-        if s.layers.is_open() || s.draws_in_software() {
+        if s.layers.is_open() {
             return false;
         }
+        let (in_software, only_in_picture) = (s.draws_in_software(), s.only_in_picture());
         if let Some(cached) = s.earlier_long_paths.remove(&kept) {
             s.long_paths.insert(kept, CachedPath { stays: true, ..cached });
         }
-        let Some(cached) = s.long_paths.get_mut(&kept).filter(|c| !c.needs_cut(&clip)) else { return false };
-        let outline = cached.shown(Some(&clip), || None);
+        let can_show = |c: &CachedPath| only_in_picture || c.outline.path.is_some() && !c.needs_cut(&clip);
+        let Some(cached) = s.long_paths.get_mut(&kept).filter(|c| (c.in_software || !in_software) && can_show(c)) else { return false };
+        let outline = cached.again(in_software, only_in_picture, Some(&clip), || None);
         if s.keeps_steps(&outline.area) && let Some(cached) = s.long_paths.get(&kept) {
             s.layers.record(true, s.frame.items.len(), cached.style, &cached.steps, &[]);
         }

@@ -444,4 +444,107 @@ mod tests {
         assert_eq!(pictures().len(), 1);
         reset();
     }
+    fn zigzag(count: usize, left: f32) -> Vec<(f32, f32)> {
+        (0..count).map(|i| (left + i as f32, 10. + (i % 7) as f32 * 5.)).collect()
+    }
+
+    fn outlines() -> Vec<bool> {
+        STAGE.with_borrow(|s| s.frame.items.iter().filter_map(|item| if let Shape::Path(outline, _) = &item.shape { Some(outline.path.is_some()) } else { None }).collect())
+    }
+
+    fn next_frame() {
+        STAGE.with_borrow_mut(|s| s.layers.sweep(drop));
+        begin(rect(0., 0., 200., 200.), 1.);
+        STAGE.with_borrow_mut(|s| s.sweep_long_paths());
+    }
+
+    #[test]
+    fn a_path_in_a_software_group_goes_without_an_outline_for_the_renderer() {
+        let _guard = exclusive();
+        for count in [4, 64] {
+            start(1.);
+            let points = zigzag(count, 10.);
+            assert!(loom_fade_begin());
+            shape(&points, RED);
+            quad(0., 0., 90., 60., BLUE);
+            shape(&points, RED);
+            assert_eq!(outlines(), [true, true]);
+            assert!(loom_fade_end(0.5));
+            let faded = pictures()[0].data.as_bytes(0).unwrap().to_vec();
+            start(1.);
+            assert!(loom_group_begin(0., 0., 90., 60., true));
+            shape(&points, RED);
+            quad(0., 0., 90., 60., BLUE);
+            shape(&points, RED);
+            assert_eq!(outlines(), [false, false]);
+            assert!(loom_group_end(1, 1.));
+            assert!(pictures()[0].data.as_bytes(0).unwrap() == faded);
+            assert!(!loom_path_again(loom_path_kept(), RED));
+            shape(&points, RED);
+            assert_eq!(loom_path_again(loom_path_kept(), RED), count == 64);
+            assert!(outlines().into_iter().all(|is_whole| is_whole));
+            start(1.);
+            set_window_effects(true);
+            assert!(loom_group_begin(0., 0., 90., 60., true));
+            shape(&points, RED);
+            assert_eq!(outlines(), [true]);
+            assert!(loom_group_end(1, 1.));
+        }
+        reset();
+    }
+
+    #[test]
+    fn a_path_that_no_renderer_can_outline_stays_out_of_a_software_group() {
+        let _guard = exclusive();
+        start(1.);
+        assert!(loom_group_begin(0., 0., 90., 60., true));
+        loom_path_begin();
+        loom_path_line(10., 10.);
+        loom_path_line(60., 40.);
+        loom_path_line(10., 40.);
+        loom_path_fill(RED, false);
+        assert_eq!(count(), 1);
+        shape(&[(10., 10.), (1e6, 10.), (10., 40.)], RED);
+        assert_eq!(outlines(), [true]);
+        assert!(loom_group_end(1, 1.));
+        reset();
+    }
+
+    #[test]
+    fn an_unchanged_path_in_a_software_group_is_not_traced_again() {
+        let _guard = exclusive();
+        let points = zigzag(64, 10.);
+        let inside: [(&dyn Fn(), &dyn Fn()); 3] = [
+            (&|| assert!(loom_group_begin(0., 0., 90., 60., true)), &|| assert!(loom_group_end(1, 1.))),
+            (&|| assert!(loom_fade_begin()), &|| assert!(loom_fade_end(0.5))),
+            (&|| loom_round_begin(), &|| loom_round_end(12., 12., 40., 24., 12., 12., 12., 12., false)),
+        ];
+        for (open, close) in inside {
+            start(1.);
+            loom_clip_push(12., 12., 60., 60.);
+            let mut kept = 0;
+            let mut first = Vec::new();
+            for frame in 0..4 {
+                open();
+                let again = loom_path_again(kept, RED);
+                assert_eq!(again, frame > 0);
+                if !again {
+                    shape(&points, RED);
+                    kept = loom_path_kept();
+                }
+                quad(30., 14., 9., 9., BLUE);
+                close();
+                let shown: Vec<_> = pictures().iter().map(|draw| draw.data()).collect();
+                assert!(!shown.is_empty());
+                if frame == 0 {
+                    first = shown;
+                } else {
+                    assert!(shown.iter().zip(&first).all(|(a, b)| Arc::ptr_eq(a, b)) && shown.len() == first.len());
+                }
+                next_frame();
+                loom_clip_push(12., 12., 60., 60.);
+            }
+        }
+        reset();
+    }
 }
