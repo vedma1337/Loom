@@ -149,9 +149,9 @@ public final class LoomLayoutSession {
     private func settleVisibleRows(in viewport: CGSize, holding held: [RowAnchor]) {
         guard !runtime.lazyForEaches.isEmpty else { return }
         let released = releaseDistantRows(in: viewport)
-        var changed = released
-        while realizeVisibleRows(in: viewport) || changed {
-            changed = false
+        var changed = released, refills = false
+        while realizeVisibleRows(in: viewport, refills: refills) || changed {
+            (changed, refills) = (false, true)
             rowGeneration &+= 1
             update()
             let anchors = rowAnchors(in: viewport, holding: held)
@@ -163,14 +163,18 @@ public final class LoomLayoutSession {
         for rows in runtime.lazyForEaches { rows.orderRealizedRows() }
     }
 
-    private func realizeVisibleRows(in viewport: CGSize) -> Bool {
+    private func realizeVisibleRows(in viewport: CGSize, refills: Bool) -> Bool {
         var changed = false
         for rows in runtime.lazyForEaches where rows.rowCount > 0 && !rows.isConcealed && !isHeld(rows) {
             let window = RowWindow(rows, in: viewport), ahead = margins.ahead(of: rows)
             let offsets = window == nil ? [CGFloat](repeating: 0, count: rows.rowCount) : rows.rowOffsets
-            let limit = window.map { $0.top + $0.length * (1 + ahead) } ?? 0
+            var limit = window.map { $0.top + $0.length * (1 + ahead) } ?? 0
             let needsEstimate = window != nil && rows.estimatedRowHeight == 0 && rows.realizedSpan == nil
             var index = window.map { $0.firstBuiltRow(from: $0.top - $0.length * ahead) } ?? 0
+            if refills, let window, !rows.isLazyGrid {
+                let refill = LoomRowRefill(rows, offsets: offsets, first: index, lower: window.top - window.length * ahead, limit: limit)
+                (index, limit) = (refill.first, refill.limit)
+            }
             while true {
                 index = rows.firstUnrealizedLazyRow(from: index, offsets: offsets, limit: limit, forward: true)
                 guard index < offsets.count, offsets[index] <= limit, runtime.realize(rows, row: index) != nil else { break }

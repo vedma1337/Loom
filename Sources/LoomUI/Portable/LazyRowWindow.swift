@@ -88,6 +88,12 @@ struct LoomRowWindow {
         return row < offsets.count && offsets[row] <= upper
     }
 
+    mutating func refill(from first: Int, in list: Element, offsets: [CGFloat]) -> Int {
+        let refill = LoomRowRefill(list, offsets: offsets, first: first, lower: lower, limit: upper)
+        upper = refill.limit
+        return refill.first
+    }
+
     func missing(in list: Element, offsets: [CGFloat], limit: Int) -> [Int]? {
         var missing: [Int] = []
         var row = LoomRowSearch.last(before: lower, in: list, offsets: offsets)

@@ -5488,7 +5488,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
                 break
             }
             let t0 = CACurrentMediaTime()
-            guard realizeVisible(prefetch: prefetch, deadline: deadline, speculative: &speculative) else { break }
+            guard realizeVisible(prefetch: prefetch, deadline: deadline, speculative: &speculative, refills: round > 0) else { break }
             let r = flushRuntime()
             removed += r.removed
             let t1 = CACurrentMediaTime()
@@ -5544,7 +5544,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
         return released ? flushRuntime().removed : []
     }
 
-    private func realizeVisible(prefetch: Bool, deadline: CFTimeInterval?, speculative: inout Int) -> Bool {
+    private func realizeVisible(prefetch: Bool, deadline: CFTimeInterval?, speculative: inout Int, refills: Bool) -> Bool {
         let retained = retainedAccessibilityRow()
         var changed = retained?.created == true
         let lists = runtime.lazyForEaches
@@ -5604,11 +5604,12 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
             if !horizontal, let trail = (scroller?.renderObject as? ScrollLayer)?.activeTrail {
                 needed.cover(from: trail.lowerBound, to: trail.upperBound, origin: offsetY, margin: 0.25)
             }
-            let first = LoomRowSearch.last(before: needed.lower, in: fe, offsets: offsets)
+            var fill = needed, first = LoomRowSearch.last(before: needed.lower, in: fe, offsets: offsets)
+            if refills, !grid { first = fill.refill(from: first, in: fe, offsets: offsets) }
             var probe: Bool?
             var probed = false
             var i = first
-            while needed.findMissing(&i, in: fe, offsets: offsets) {
+            while fill.findMissing(&i, in: fe, offsets: offsets) {
                 if probe == nil { probe = !fe.rowHeightList.contains(where: LayoutEngine.measured) }
                 runtime.realize(fe, row: i)
                 changed = true
