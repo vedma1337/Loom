@@ -2,12 +2,31 @@ import CLoomHost
 import Foundation
 import LoomCore
 
+struct DraggedContent: Equatable {
+    struct Picture: Equatable {
+        let type: String
+        let data: Data
+
+        init?(mimeType: String, data: Data) {
+            guard let type = Self.types[mimeType] else { return nil }
+            (self.type, self.data) = (type, data)
+        }
+
+        static let types = ["image/png": "public.png", "image/tiff": "public.tiff", "image/jpeg": "public.jpeg", "image/webp": "org.webmproject.webp",
+                            "image/gif": "com.compuserve.gif", "image/bmp": "com.microsoft.bmp"]
+        static let unread = Picture(mimeType: "image/png", data: Data())
+    }
+
+    var text: String?
+    var picture: Picture?
+}
+
 extension Screen {
     var files: [String] {
         get { drops.contents.files }
         set { drops.contents = LoomDropContents(kinds: DropKinds.files, files: newValue, board: Self.dragBoard?.name ?? "") }
     }
-    static var dragBoard: (name: String, write: ([String]) -> Void)?
+    static var dragBoard: (name: String, write: ([String], DraggedContent?) -> Void)?
     private static weak var boardOwner: Screen?
     private static var boardFiles: [String] = []
 
@@ -42,14 +61,20 @@ extension Screen {
     private func fillBoard() {
         guard parent == nil, Self.boardOwner !== self || Self.boardFiles != files else { return }
         (Self.boardOwner, Self.boardFiles) = (self, files)
-        Self.dragBoard?.write(files)
+        Self.dragBoard?.write(files, nil)
+    }
+
+    func carry(_ content: DraggedContent) {
+        drops.contents = LoomDropContents(files: [], hasImage: content.picture != nil, text: content.text, board: Self.dragBoard?.name ?? "")
+        (Self.boardOwner, Self.boardFiles) = (self, [])
+        Self.dragBoard?.write([], content)
     }
 
     func letGoOfFiles() {
         files = []
         guard Self.boardOwner === self else { return }
         Self.boardFiles = []
-        Self.dragBoard?.write([])
+        Self.dragBoard?.write([], nil)
         Self.boardOwner = nil
     }
 
@@ -59,7 +84,7 @@ extension Screen {
         if draggedChild !== under { draggedChild?.dragFiles(to: nil) }
         draggedChild = under
         if let under, let p {
-            under.files = files
+            under.drops.contents = drops.contents
             under.dragFiles(to: under.local(p))
         }
         drops.move(over: p.flatMap { hit($0, drops.accepts)?.element }, in: runtime)

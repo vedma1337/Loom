@@ -1,7 +1,10 @@
 use super::{panes, window::settle};
 use gpui::{App, DragMoveEvent, ExternalPaths, FileDropEvent, InteractiveElement, MouseButton, Pixels, Point, Window};
 use safer_ffi::prelude::*;
-use std::{cell::Cell, path::PathBuf};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+};
 
 #[derive(Clone, Copy)]
 struct Hooks {
@@ -9,12 +12,16 @@ struct Hooks {
     change: extern "C" fn(u32, f32, f32),
 }
 
+type Carry = extern "C" fn(bool, char_p::Raw, bool, char_p::Raw, usize);
+
 const MOVED: u32 = 0;
 const DROPPED: u32 = 1;
 const LEFT: u32 = 2;
 
 thread_local! {
     static HOOKS: Cell<Option<Hooks>> = const { Cell::new(None) };
+    static CARRY: Cell<Option<Carry>> = const { Cell::new(None) };
+    static PICTURE: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static INSIDE: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -89,6 +96,22 @@ pub fn listen(window: &mut Window) {
 #[ffi_export]
 pub fn loom_host_on_drop(path: extern "C" fn(char_p::Raw), change: extern "C" fn(u32, f32, f32)) {
     HOOKS.set(Some(Hooks { path, change }));
+}
+
+#[ffi_export]
+pub fn loom_host_on_drop_content(carry: extern "C" fn(bool, char_p::Raw, bool, char_p::Raw, usize)) {
+    CARRY.set(Some(carry));
+}
+
+#[ffi_export]
+pub fn loom_host_drop_picture_read(mut bytes: c_slice::Mut<'_, u8>) -> bool {
+    PICTURE.with_borrow(|picture| {
+        let fits = !picture.is_empty() && picture.len() == bytes.len();
+        if fits {
+            bytes.copy_from_slice(picture);
+        }
+        fits
+    })
 }
 
 #[cfg(test)]
