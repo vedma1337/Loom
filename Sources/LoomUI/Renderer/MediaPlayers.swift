@@ -4,6 +4,7 @@ import LoomCore
 final class MediaPlayers {
     private struct Player {
         weak var element: Element?
+        let source: String
         var image: UInt32
         let revision: Int?
         var clock = LoomMediaClock()
@@ -43,7 +44,8 @@ final class MediaPlayers {
 
     func show(_ e: Element, _ name: String, _ id: UInt32, revision: Int? = nil, isGone: Bool = false, at now: Double) -> (time: Double, moves: Bool)? {
         guard loom_image_state(id) == 1 else { return nil }
-        let own = source(name).flatMap { $0.controlsPlayback ? $0 : nil }
+        let known = source(name), playing = known?.identity ?? name
+        let own = known.flatMap { $0.controlsPlayback ? $0 : nil }
         guard let source = own ?? (loom_image_frame_count(id) > 1 ? Self.loop : nil) else { return nil }
         let key = ObjectIdentifier(e)
         if players[key]?.image != id {
@@ -53,7 +55,7 @@ final class MediaPlayers {
             timelines = timelines.filter { shown.contains($0.key) }
         }
         let timeline = timeline(id, revision: revision)
-        var player = players[key].flatMap { $0.element === e && $0.revision == revision ? $0 : nil } ?? Player(element: e, image: id, revision: revision)
+        var player = players[key].flatMap { $0.element === e && $0.revision == revision && $0.source == playing ? $0 : nil } ?? Player(element: e, source: playing, image: id, revision: revision)
         let shown = player.clock.show(source, timeline, at: now, inActiveWindow: inActiveWindow)
         player.turn = turn.number
         players[key] = player

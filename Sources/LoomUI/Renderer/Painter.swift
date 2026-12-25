@@ -2462,6 +2462,7 @@ public final class Painter {
             return
         }
         spoil()
+        guard !c.t.area(rect).shared(visible).isEmpty else { return }
         let id = resolved.id, registered = resolved.registered
         let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id))), played = mediaPlayers.show(e, name, id, revision: registered?.revision, isGone: drawsGone, at: time)
         let picture = (LoomImagePlacement(mode) ?? .fill).rect(of: size, in: rect)

@@ -85,6 +85,36 @@ final class MediaPlayerTests: XCTestCase {
         XCTAssertEqual(try shot(page, steps: ["--wait", "0.15"] + away + ["--wait", "0.6"] + back + ["--wait", "0.6"]), later)
     }
 
+    func testAnotherAnimationInTheSamePlaceStartsFromItsFirstFrame() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let sample = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../media/fixtures/sample.gif").standardizedFileURL
+        for name in ["one.gif", "two.gif"] { try FileManager.default.copyItem(at: sample, to: folder.appendingPathComponent(name)) }
+        let media = folder.appendingPathComponent("media.json"), document = folder.appendingPathComponent("page.loom"), picture = folder.appendingPathComponent("out.png")
+        try Data(#"{"gif:one": "one.gif", "gif:two": "two.gif"}"#.utf8).write(to: media)
+        func page(_ first: String, then second: String, _ steps: [String]) throws -> Data {
+            try Data("state name = \"\(first)\"\nZStack { Media(name).frame(width: 64, height: 48) }.id(\"box\").onTap { name = \"\(second)\" }".utf8).write(to: document)
+            let options = try Options([document.path, "--media", media.path, "--size", "100x80"] + steps + ["--shot", picture.path])
+            defer { Desktop.ahead = 0 }
+            XCTAssertTrue(try Desktop.run(Screen(options), options))
+            return try Data(contentsOf: picture)
+        }
+        let fresh = try page("gif:two", then: "", ["--wait", "0.01"]), later = try page("gif:two", then: "", ["--wait", "0.41"])
+        XCTAssertNotEqual(fresh, later)
+        XCTAssertEqual(try page("gif:one", then: "gif:two", ["--wait", "0.4", "--tap", "box", "--wait", "0.01"]), fresh)
+    }
+
+    func testALoopedPictureScrolledJustOutOfSightWaitsForItsReturn() throws {
+        let page = "ScrollView { VStack(spacing: 0) { Media(\"gif:wave\").frame(width: 64, height: 48); Rect().frame(width: 64, height: 900) } }.scrollIndicators(false).frame(width: 100, height: 80)"
+        let away = ["--scroll", "50,40,0,-70", "--wait", "0.01"], back = ["--scroll", "50,40,0,70", "--wait", "0.01"]
+        let first = try shot(page), left = try shot(page, steps: ["--wait", "0.15"]), later = try shot(page, steps: ["--wait", "0.75"])
+        XCTAssertNotEqual(left, first)
+        XCTAssertNotEqual(left, later)
+        XCTAssertEqual(try shot(page, steps: ["--wait", "0.15"] + away + ["--wait", "0.6"] + back), left)
+        XCTAssertEqual(try shot(page, steps: ["--wait", "0.15"] + away + ["--wait", "0.6"] + back + ["--wait", "0.6"]), later)
+    }
+
     func testReplacingAndRemovingRegisteredLottieInvalidatesTheOpenImage() throws {
         let images = try Images(icons: nil, media: nil)
         let id = UUID().uuidString
