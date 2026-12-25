@@ -833,6 +833,54 @@ final class DesktopStageTests: XCTestCase {
         XCTAssertFalse(stage.screen.nestedScreens.contains { $0 === view.surface })
     }
 
+    func testAMenuOpenedByAPressStaysThroughItsReleaseAndADragPicks() throws {
+        let rows = try LoomCompiler.compile("""
+        state items = []
+        state selected = -1
+        state hovered = -1
+        state scrolls = false
+        VStack(spacing: 0) { for item, i in items { Rect().frame(width: 160, height: 28).onTap { emit("menuPick", i) }.id("menu.\\(i)") } }.frame(width: 160)
+        """)
+        let context = context(.standard), view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 100, height: 40).tapOnPress().onTap { emit(\"menu\") }.id(\"opener\")"),
+                                                           context: context, frame: CGRect(origin: .zero, size: size), trust: .app)
+        var picked: [[Int]] = [], menus: [LoomMenuPresenter] = [], contents: [LoomView] = [], events: [LoomEventKind?] = []
+        view.onEmit = { [unowned view] _, _ in
+            events.append(view.pressTapEvent?.eventKind)
+            guard let event = view.pressTapEvent else { return }
+            let menu = LoomMenuPresenter(entries: ["Reply", "Copy"].map { LoomMenuEntry(title: $0) }, style: .init(backdrop: .veil, dark: false, fill: .white)) { items in
+                let content = LoomView(document: rows, context: context, initialState: ["items": items], trust: .app, rendersInitially: false)
+                contents.append(content)
+                return content
+            }
+            menu.onPick = { picked.append($0) }
+            menu.show(event: event, from: view)
+            menus.append(menu)
+        }
+        try show(view)
+        defer { menus.forEach { $0.close() } }
+        let frame = view.renderedFrame(try XCTUnwrap(view.element(id: "opener"))), point = view.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+        func send(_ kind: UInt32, _ p: CGPoint, held: UInt32 = 0) { mouse(kind, Float(p.x), Float(p.y), held, 1, 0) }
+        send(1, point)
+        XCTAssertEqual(events, [.primaryDown])
+        XCTAssertEqual(menus.count, 1)
+        settle()
+        send(2, point)
+        XCTAssertFalse(try XCTUnwrap(menus.first).isClosed)
+        XCTAssertEqual(picked, [])
+        XCTAssertNil(view.pressTapEvent)
+        XCTAssertNil(try XCTUnwrap(view.surface as? Screen).painter.pressed)
+        menus[0].close()
+        settle()
+        send(1, point)
+        settle()
+        let content = try XCTUnwrap(contents.last), row = content.renderedFrame(try XCTUnwrap(content.element(id: "menu.1"))), target = content.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
+        send(0, target, held: 1)
+        XCTAssertEqual(picked, [])
+        send(2, target)
+        XCTAssertEqual(picked, [[1]])
+        XCTAssertTrue(try XCTUnwrap(menus.last).isClosed)
+    }
+
     func testEveryKeyReachesTheHandlersOfTheWindowWithItsModifiers() throws {
         _ = try startList()
         var seen: [String] = []

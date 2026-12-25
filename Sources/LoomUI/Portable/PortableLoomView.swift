@@ -31,6 +31,8 @@ public protocol LoomViewSurface: AnyObject {
     func capturesGesture(_ kind: LoomEventKind, at point: CGPoint) -> Bool
     func deliverGesture(_ event: LoomInputEvent, at point: CGPoint)
     func passEvent()
+    func openingPressPresented()
+    func openingPressFinished(at point: CGPoint?)
     func conceal(_ element: Element, _ hidden: Bool)
     func press(_ element: Element, _ pressed: Bool)
     func dragFiles(_ paths: [String]) -> Bool
@@ -170,6 +172,8 @@ public extension LoomViewSurface {
     func capturesGesture(_ kind: LoomEventKind, at point: CGPoint) -> Bool { false }
     func deliverGesture(_ event: LoomInputEvent, at point: CGPoint) {}
     func passEvent() {}
+    func openingPressPresented() {}
+    func openingPressFinished(at point: CGPoint?) {}
     func conceal(_ element: Element, _ hidden: Bool) {}
     func press(_ element: Element, _ pressed: Bool) {}
     func dragFiles(_ paths: [String]) -> Bool { false }
@@ -944,7 +948,12 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
         LoomPortableInput.shared.currentEvent.flatMap { kinds.contains($0.eventKind) ? $0 : nil }
     }
 
-    public var pressTapEvent: LoomInputEvent? { nil }
+    public var pressTapEvent: LoomInputEvent? { LoomOpeningPress.event(for: self) }
+
+    public func dispatchOpeningPress(_ activate: () -> Void) {
+        guard let event = handledEvent([.primaryDown]) else { return activate() }
+        LoomOpeningPress.dispatch(event, from: self, activate: activate)
+    }
 
     public func secretField(_ name: String) -> LoomSecretField {
         if let field = secretFields[name] { return field }
@@ -1493,6 +1502,16 @@ final class LoomStillPoses: LoomPaintedHitHost {
         (pose.m11, pose.m12, pose.m21, pose.m22) = (x * cos(angle), y * sin(angle), -x * sin(angle), y * cos(angle))
         (pose.m41, pose.m42) = (s.offsetX, s.offsetY)
         return pose
+    }
+}
+extension LoomView: LoomOpeningPressSource {
+    var openingPressWindow: LoomHostWindow? { window }
+    var openingPressInput: LoomInputHost { LoomPortableInput.shared }
+
+    func openingPressDidPresent() { surface.openingPressPresented() }
+
+    func openingPressDidFinish(at screenPoint: CGPoint?) {
+        surface.openingPressFinished(at: screenPoint.flatMap { point in window.map { convert($0.convertPoint(fromScreen: point), from: nil) } })
     }
 }
 #endif

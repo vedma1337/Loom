@@ -83,7 +83,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
     private var pointer: CGPoint?
     private let hoverHandler = LoomHoverHandler(keepsElement: true)
     private var cursorChecks = CursorChecks()
-    private var shownCursor: UInt32?
+    private(set) var shownCursor: UInt32?
     private var drawnPointer: PointerLook?
     private var drawnDue: Double?
     var awaitsFrame = false
@@ -1043,13 +1043,14 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         if let drag = painter.textDrag, drag.isActive { return drag.cursor }
         var firstText: (Element, CGPoint)?
         var firstTextOrInteractive: (Element, CGPoint)?
-        var name = ""
+        var name = "", overButton = false
         let field = uncoveredHit(p) { e, local in
             if Field.takes(e), Field.opens(e), e.kind != .codeField { return true }
             if firstText == nil, takesText(e) { firstText = (e, local) }
             if firstTextOrInteractive == nil, takesText(e) || Self.interactive(e) { firstTextOrInteractive = (e, local) }
-            if name.isEmpty { name = e.style.cursor }
-            if name.isEmpty, e.kind == .chartPreview, !e.style.disabled { name = ChartPreview.of(e).state.cursor(at: local, in: ChartPreview.area(e.frame.size)) ?? "" }
+            if name.isEmpty, !overButton { name = e.style.cursor }
+            if name.isEmpty, !overButton, e.kind == .chartPreview, !e.style.disabled { name = ChartPreview.of(e).state.cursor(at: local, in: ChartPreview.area(e.frame.size)) ?? "" }
+            if name.isEmpty, LoomView.buttonPointer, !e.style.disabled, e.kind == .button || e.style.onTap != nil, e.style.accessibilityRole != "none" { overButton = true }
             return false
         }
         if let (e, local) = field, clears(e, at: local) || token(e, at: local) != nil { return 0 }
@@ -1060,7 +1061,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         if let pointerCursor { return CursorName.kind(pointerCursor(p) ?? "") }
         if let (e, local) = firstText, link(e, at: local) != nil { return 1 }
         if let (e, local) = firstText, name.isEmpty, e.style.selectable, type.selectable(e).covers(local) { return 2 }
-        return CursorName.kind(name)
+        return overButton && name.isEmpty ? CursorName.kind("pointingHand") : CursorName.kind(name)
     }
 
     private func hoverUnavailable(_ target: Element) -> Bool {
@@ -1681,6 +1682,16 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         painter.ripples.end(at: clock.now)
     }
 
+    func openingPressPresented() {
+        cancelLongPress()
+        _ = cancelReorder()
+    }
+
+    func openingPressFinished(at point: CGPoint?) {
+        buttonPressCancelled = true
+        up(point ?? pressedPoint, button: 0, clicks: 1, modifiers: 0)
+    }
+
     private func cancelLongPress() {
         longPress?()
         longPress = nil
@@ -1914,7 +1925,10 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
                 self.runtime.perform(action: action, on: e, directInput: true)
             }
         }
-        if e.style.tapOnPress, painter.pressed === e { activate(e, local, p, modifiers) }
+        if e.style.tapOnPress, painter.pressed === e {
+            guard let hostingView else { return activate(e, local, p, modifiers) }
+            hostingView.dispatchOpeningPress { activate(e, local, p, modifiers) }
+        }
     }
 
     var reducesMotion: Bool { probe != nil || runtime.value(of: "env.reduceMotion")?.isTruthy == true || LoomStandardLibrary.reduceMotion }

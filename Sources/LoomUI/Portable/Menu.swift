@@ -488,6 +488,7 @@ public final class LoomMenuPresenter {
         openingPress = nil
         guard !isClosed else { return }
         interacted = true
+        let point = parentWindow.map { $0.menuPoint($0.convertPoint(fromScreen: point)) } ?? point
         guard let (level, row) = LoomMenuPointer.openingPressTarget(dragged: dragged, levels: levels, contains: {
             $0.content.bounds.contains($0.content.point(fromScreen: point))
         }, row: { self.row(in: $0, at: point) }) else { return }
