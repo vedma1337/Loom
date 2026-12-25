@@ -173,7 +173,9 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
     var slides: [ObjectIdentifier: Slide] = [:]
     var elasticEdge: ElasticEdge?
     var landed = false
+    static weak var touchedScroll: Element?
     weak var documentLiveScroll: Element?
+    var liveScrollIsGesture = false
     var documentLiveScrollOffset: CGFloat = 0
     var cancelLiveEnd: () -> Void = {}
     private var swipePress = false
@@ -2684,6 +2686,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         if !isHeldBack { announce(.wheel(dx: dx, dy: dy, precise: precise, momentum: false), at: p) }
         tooltips.dismiss()
         endGlide()
+        if !precise { Self.touchedScroll = nil }
         scrollModifiers = modifiers
         if precise { painter.swipes.noteWheel(within: scrollRouter.gestureTimeout) }
         if let menu = painter.hostMenu {
@@ -2832,6 +2835,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
                 painter.scrollTitles(e, to: e.rightToLeft ? painter.segmentsLayout(e).limit - offset : offset)
                 continue
             }
+            if precise, step.axis == .vertical, e.kind == .scroll { Self.touchedScroll = e }
             scrollLive(step, on: e, precise: precise)
         }
         let moved = result.steps.last?.targetID ?? scrollRouter.ownerID
