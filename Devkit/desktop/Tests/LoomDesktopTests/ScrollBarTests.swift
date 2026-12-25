@@ -91,18 +91,47 @@ final class ScrollBarTests: XCTestCase {
             press(screen, 195, 190)
             drag(screen, 195, 100)
             release(screen, 195, 190)
+            step(screen, 0)
             step(screen)
             XCTAssertEqual(scroll.scrollOffset.y, CGFloat(offset))
         }
         for offset in [176, 0, 0] {
             press(screen, 195, 1)
             release(screen, 195, 1)
+            step(screen, 0)
             step(screen)
             XCTAssertEqual(scroll.scrollOffset.y, CGFloat(offset))
         }
         press(screen, 195, 100, modifiers: 4)
         XCTAssertEqual(scroll.scrollOffset.y, 400, accuracy: 0.01)
         XCTAssertEqual(events, [])
+    }
+
+    func testAClickOnTheTrackMovesThePageThere() throws {
+        let screen = try open(list()), scroll = try scroll(screen)
+        func click(_ y: Double) {
+            press(screen, 195, y)
+            release(screen, 195, y)
+        }
+        click(190)
+        step(screen, 0)
+        step(screen, 0.05)
+        XCTAssertGreaterThan(scroll.scrollOffset.y, 0)
+        XCTAssertLessThan(scroll.scrollOffset.y, 170)
+        click(190)
+        step(screen, 0)
+        step(screen)
+        XCTAssertEqual(scroll.scrollOffset.y, 352)
+    }
+
+    func testAClickOnTheTrackTurnsThePageAtOnceWithReducedMotion() throws {
+        let page = "ScrollView { \(Self.rows) }.fillWidth().fillHeight().opacity(env.reduceMotion ? 1 : 0.9)"
+        let screen = try Screen(document: LoomCompiler.compile(page), title: "", size: size, state: ["env.reduceMotion": .bool(true)])
+        screen.frame(size, scale: 1, time: 0)
+        press(screen, 195, 190)
+        release(screen, 195, 190)
+        step(screen, 0)
+        XCTAssertEqual(try scroll(screen).scrollOffset.y, 176)
     }
 
     func testAHiddenBarLeavesTheWholeWidthToTheRows() throws {
@@ -340,6 +369,8 @@ final class ScrollBarTests: XCTestCase {
         release(screen, 195, 12)
         XCTAssertEqual(events.last, "above")
         press(screen, 195, 150)
+        step(screen, 0)
+        step(screen)
         XCTAssertEqual(scroll.scrollOffset.y, 176)
     }
 

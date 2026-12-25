@@ -1631,11 +1631,11 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         }
         pressedAt = p
         menuPoint = p
+        if button == 0, pressBar(at: p, jumps: modifiers & 4 != 0) { return }
         _ = hit(runtime.root, p) { e, _ in
             if e.kind == .scroll { scrollActions.catchKeyed(e) }
             return false
         }
-        if button == 0, pressBar(at: p, jumps: modifiers & 4 != 0) { return }
         swipePress = button == 0 && pressSwipe(p)
         if swipePress { return }
         let keep = keepingFocus ?? preparePress(at: p, button: button)
@@ -2649,6 +2649,7 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
 
     private func pressBar(at p: CGPoint, jumps: Bool) -> Bool {
         guard let (e, offset) = painter.bar.press(at: p, jumps: jumps, in: self) else { return false }
+        let resting = restingOffset(of: e)
         scrollActions.cancel(e)
         _ = closeSwipes()
         cancelLongPress()
@@ -2656,8 +2657,20 @@ public final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         exitChildren(at: p)
         _ = painter.bar.show(e)
         hover(p)
-        if offset != e.scrollOffset.y { moveBar(e, to: offset) }
+        if painter.bar.held == nil {
+            if offset != resting || offset != e.scrollOffset.y { turnBar(e, to: offset) }
+        } else if offset != e.scrollOffset.y {
+            moveBar(e, to: offset)
+        }
         return true
+    }
+
+    func restingOffset(of e: Element) -> CGFloat { scrollActions.destination(of: e) ?? hostRestingOffset(of: e) ?? e.scrollOffset.y }
+
+    private func turnBar(_ e: Element, to offset: CGFloat) {
+        if !hostScrolls(e, to: offset) { scrollActions.glide(e, to: .offset(offset)) }
+        painter.scrolled = (e, clock.now)
+        loom_host_redraw()
     }
 
     private func moveBar(_ e: Element, to offset: CGFloat) {

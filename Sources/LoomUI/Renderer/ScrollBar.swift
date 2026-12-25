@@ -107,7 +107,7 @@ final class ScrollBar {
             (held, grab) = (e, fraction)
             return (e, moves ? track.offset(at: at.y, grab: fraction) : e.scrollOffset.y)
         case let .pages(distance):
-            return (e, min(e.maxScrollOffset, max(0, e.scrollOffset.y + distance)))
+            return (e, min(e.maxScrollOffset, max(0, screen.restingOffset(of: e) + distance)))
         }
     }
 

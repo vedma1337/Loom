@@ -4978,7 +4978,7 @@ final class DesktopStageTests: XCTestCase {
             ("trackpad", { self.stage.screen.scroll(middle, dx: 0, dy: -30, precise: true) }),
             ("wheel", { self.stage.screen.scroll(middle, dx: 0, dy: 1, precise: false) }),
             ("key", { self.stage.screen.key("down", modifiers: 0) }),
-            ("scroll bar", { self.stage.screen.down(edge, button: 0, clicks: 1, modifiers: 0); self.stage.screen.up(edge, button: 0, clicks: 1, modifiers: 0) })
+            ("scroll bar", { self.stage.screen.down(edge, button: 0, clicks: 1, modifiers: 4); self.stage.screen.up(edge, button: 0, clicks: 1, modifiers: 0) })
         ]
         for (name, stop) in stops {
             var answers: [Bool] = []
@@ -4997,6 +4997,21 @@ final class DesktopStageTests: XCTestCase {
             XCTAssertEqual(scroll.scrollOffset.y, stopped, name)
             XCTAssertEqual(answers, [false], name)
         }
+        var turned: [Bool] = []
+        view.scroll(scroll, toOffset: 30_000, animated: false)
+        arrange()
+        view.scroll(scroll, toOffset: 0, animated: true, duration: 1, timing: .named("linear")) { turned.append($0) }
+        arrange(after: 0.5)
+        for _ in 0..<2 {
+            stage.screen.down(edge, button: 0, clicks: 1, modifiers: 0)
+            stage.screen.up(edge, button: 0, clicks: 1, modifiers: 0)
+        }
+        XCTAssertEqual(turned, [false])
+        XCTAssertEqual(view.restingScrollOffset(of: scroll), 2 * scroll.pageDistance)
+        arrange(after: 0.05)
+        XCTAssertNotEqual(scroll.scrollOffset.y, 2 * scroll.pageDistance)
+        arrange(after: 1)
+        XCTAssertEqual(scroll.scrollOffset.y, 2 * scroll.pageDistance)
         view.scroll(scroll, toOffset: 30_000, animated: false)
         arrange()
         var glided: [Bool] = []
