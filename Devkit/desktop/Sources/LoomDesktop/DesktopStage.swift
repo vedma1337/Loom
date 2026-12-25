@@ -851,6 +851,7 @@ final class DesktopStage: LoomWindowSystem {
     private var isStepTaken = false
     private var offered: [Offered] = []
     private var isActive = false
+    private var wasOccluded = false
     private var cancelRest: () -> Void = {}
     private var panes: [ObjectIdentifier: PlacedPane] = [:]
     private var menuPresses: Set<UInt32> = []
@@ -869,6 +870,8 @@ final class DesktopStage: LoomWindowSystem {
         screen.keyScreen = { [weak self] in self?.keyScreen }
         screen.images.host = { [weak self] name, _ in (self?.pictures[name]?.id ?? self?.painted[name]).map { HostPicture(id: $0) } }
         window.system = self
+        Self.stages.insert(self)
+        Self.followsPresence
     }
 
     deinit { panes.values.forEach { $0.unplace() } }
@@ -893,6 +896,17 @@ final class DesktopStage: LoomWindowSystem {
         LoomFlights.host = { FlightDeck(holding($0)?.screen) }
         LoomView.releasePointerLocks = { PointerLock.end() }
         LoomModalMorph.beep = { Screen.beep() }
+    }
+
+    private static var stages = LoomWeakSet<DesktopStage>()
+    private static let followsPresence: Void = loom_host_presence { _, _ in DesktopStage.followOcclusion() }
+    static func followOcclusion() { stages.live.forEach { $0.followOcclusion() } }
+
+    private func followOcclusion() {
+        let isOccluded = window.isOccluded == true
+        guard isOccluded != wasOccluded else { return }
+        wasOccluded = isOccluded
+        NotificationCenter.default.post(name: LoomViewWindow.didChangeOcclusionStateNotification, object: window)
     }
 
     private static var embedded = LoomWeakSet<DesktopStage>()
@@ -987,6 +1001,7 @@ final class DesktopStage: LoomWindowSystem {
         defer { arranged = true }
         window.backingScaleFactor = CGFloat(scale)
         host = RenderWindows.current
+        followOcclusion()
         SimpleLayer.screenScale = CGFloat(scale)
         follow(size)
         let input = LoomPortableInput.shared

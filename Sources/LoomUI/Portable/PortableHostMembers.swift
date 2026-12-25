@@ -115,12 +115,14 @@ public extension LoomHostView {
 
 extension LoomView: LoomFrameHost {
     public var frameScreenRate: Int? { nil }
-    public func showsFrames(ignoringOcclusion: Bool) -> Bool { window?.isVisible == true && !isHiddenOrHasHiddenAncestor }
+    public func showsFrames(ignoringOcclusion: Bool) -> Bool { windowIsVisible(ignoringOcclusion: ignoringOcclusion) && !isHiddenOrHasHiddenAncestor && !bounds.isEmpty }
     public func makeDisplayLink(_ step: @escaping (LoomFrameTick) -> Void) -> LoomDisplayLink? { nil }
 
     public func observeFrameWindow(_ window: LoomHostWindow, _ changed: @escaping () -> Void) -> () -> Void {
         let observations = LoomHostObservations()
-        for name in [LoomViewWindow.didBecomeKeyNotification, LoomViewWindow.didResignKeyNotification] { observations.watch(name, of: window, changed) }
+        for name in [LoomViewWindow.didBecomeKeyNotification, LoomViewWindow.didResignKeyNotification,
+                     LoomViewWindow.didChangeOcclusionStateNotification, LoomViewWindow.didMiniaturizeNotification,
+                     LoomViewWindow.didDeminiaturizeNotification, LoomViewWindow.didChangeScreenNotification] { observations.watch(name, ofWindow: window, changed) }
         return { observations.stopAll() }
     }
 }
@@ -150,6 +152,11 @@ extension LoomView {
         runtime.root.forEachDescendant(inset)
     }
 
+    func windowIsVisible(ignoringOcclusion: Bool) -> Bool {
+        guard let window else { return false }
+        return window.isVisible && !window.isMiniaturized && (ignoringOcclusion || window.isOccluded != true)
+    }
+
     func isInactiveForPause(_ element: Element) -> Bool {
         guard pausesWhenInactive, let window, !window.isKeyWindow else { return false }
         guard let id = inactivePauseRootId else { return true }
@@ -157,9 +164,11 @@ extension LoomView {
     }
 
     func followsKeyWindow() {
-        for name in [LoomViewWindow.didBecomeKeyNotification, LoomViewWindow.didResignKeyNotification] {
-            guard pausesWhenInactive, let window else { windowObservations.stop(name); continue }
-            windowObservations.watch(name, of: window) { [weak self] in self?.syncHostedPlayback() }
+        let key = [LoomViewWindow.didBecomeKeyNotification, LoomViewWindow.didResignKeyNotification]
+        let visibility = [LoomViewWindow.didChangeOcclusionStateNotification, LoomViewWindow.didMiniaturizeNotification, LoomViewWindow.didDeminiaturizeNotification]
+        for name in key + visibility {
+            guard pausesWhenInactive || visibility.contains(name), let window else { windowObservations.stop(name); continue }
+            windowObservations.watch(name, ofWindow: window) { [weak self] in self?.syncHostedPlayback() }
         }
     }
 }
