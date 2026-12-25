@@ -166,7 +166,7 @@ final class Renderer {
     var slideCurve: LoomCurve?
     private var slideSerial = 0
     var walkingLifted = false
-    var matched: [String: (CGRect, CGFloat, LoomLayer?)] = [:]
+    var matched = LoomMatchedViews<(frame: CGRect, corner: CGFloat, old: LoomLayer?)>()
     var revealShifts: [ObjectIdentifier: CGFloat] = [:]
     private var initial = true
     private var reattaching = false
@@ -1680,7 +1680,7 @@ final class Renderer {
         glassMotionPassStart = nil
         CATransaction.commit()
         if !metalGlass.isEmpty { scheduleMetalGlass() }
-        matched.removeAll()
+        matched.clear()
         if !revealShifts.isEmpty { revealShifts.removeAll() }
         imageHandoff.removeAll()
     }
@@ -1797,7 +1797,7 @@ final class Renderer {
         glassMotionPassStart = nil
         CATransaction.commit()
         if !metalGlass.isEmpty { scheduleMetalGlass() }
-        matched.removeAll()
+        matched.clear()
         if !revealShifts.isEmpty { revealShifts.removeAll() }
         imageHandoff.removeAll()
         initial = false
