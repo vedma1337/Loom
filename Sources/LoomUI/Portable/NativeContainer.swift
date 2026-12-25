@@ -61,11 +61,13 @@ public class LoomNativeContainer: LoomNativeMotionControl {
     }
 
     public func move(to frame: CGRect, curve: LoomCurve?) {
-        let shown = container.shownFrame.origin
+        let shown = container.shownFrame
         container.stopSliding()
         container.frame = frame
-        guard let curve, curve.duration > 0, shown != frame.origin else { return }
-        container.slide(from: CGPoint(x: shown.x - frame.minX, y: shown.y - frame.minY), curve, completion: nil)
+        let offset = CGPoint(x: shown.minX - frame.minX, y: shown.minY - frame.minY)
+        let size = CGSize(width: shown.width - frame.width, height: shown.height - frame.height)
+        guard let curve, curve.duration > 0, offset != .zero || size != .zero else { return }
+        container.slide(from: offset, size: size, curve, completion: nil)
     }
 }
 

@@ -1,5 +1,5 @@
 public enum LoomAnimationProperty: Hashable {
-    case positionX, positionY, opacity
+    case positionX, positionY, width, height, opacity
 
     func constrained(_ value: Double) -> Double {
         self == .opacity ? min(1, max(0, value)) : value
@@ -10,11 +10,15 @@ public struct LoomLayerState: Equatable {
     public var positionX: Double
     public var positionY: Double
     public var opacity: Double
+    public var width: Double
+    public var height: Double
 
-    public init(positionX: Double = 0, positionY: Double = 0, opacity: Double = 1) {
+    public init(positionX: Double = 0, positionY: Double = 0, opacity: Double = 1, width: Double = 0, height: Double = 0) {
         self.positionX = positionX
         self.positionY = positionY
         self.opacity = opacity
+        self.width = width
+        self.height = height
     }
 
     public subscript(property: LoomAnimationProperty) -> Double {
@@ -22,6 +26,8 @@ public struct LoomLayerState: Equatable {
             switch property {
             case .positionX: return positionX
             case .positionY: return positionY
+            case .width: return width
+            case .height: return height
             case .opacity: return opacity
             }
         }
@@ -29,6 +35,8 @@ public struct LoomLayerState: Equatable {
             switch property {
             case .positionX: positionX = newValue
             case .positionY: positionY = newValue
+            case .width: width = newValue
+            case .height: height = newValue
             case .opacity: opacity = newValue
             }
         }
@@ -49,6 +57,8 @@ public final class LoomAnimationLayer {
         var initial = state
         if !initial.positionX.isFinite { initial.positionX = 0 }
         if !initial.positionY.isFinite { initial.positionY = 0 }
+        if !initial.width.isFinite { initial.width = 0 }
+        if !initial.height.isFinite { initial.height = 0 }
         initial.opacity = state.opacity.isFinite ? LoomAnimationProperty.opacity.constrained(state.opacity) : 1
         self.timeline = timeline
         model = initial

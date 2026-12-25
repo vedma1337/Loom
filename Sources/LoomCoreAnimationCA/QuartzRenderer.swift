@@ -76,6 +76,7 @@ public final class LoomQuartzRenderer {
                 switch update.property {
                 case .positionX: target.position.x = CGFloat(update.value)
                 case .positionY: target.position.y = CGFloat(update.value)
+                case .width, .height: continue
                 case .opacity: target.opacity = Float(update.value)
                 }
             }

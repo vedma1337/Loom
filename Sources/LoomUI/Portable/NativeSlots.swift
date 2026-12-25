@@ -65,10 +65,14 @@ public extension LoomNativeSlot {
     func applySlot(_ element: Element) {}
 
     func move(to frame: CGRect, curve: LoomCurve?) {
-        guard let curve, let view = mountHost.hostView else { return mountHost.frame = frame }
-        let shown = view.shownFrame.origin
+        guard let view = mountHost.hostView else { return mountHost.frame = frame }
+        let shown = view.shownFrame
+        view.stopSliding()
         view.frame = frame
-        if shown != frame.origin { view.slide(from: CGPoint(x: shown.x - frame.minX, y: shown.y - frame.minY), curve, completion: nil) }
+        let offset = CGPoint(x: shown.minX - frame.minX, y: shown.minY - frame.minY)
+        let size = CGSize(width: shown.width - frame.width, height: shown.height - frame.height)
+        guard let curve, curve.duration > 0, offset != .zero || size != .zero else { return }
+        view.slide(from: offset, size: size, curve, completion: nil)
     }
 #endif
 }

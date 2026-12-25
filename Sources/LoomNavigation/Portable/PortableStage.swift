@@ -72,11 +72,14 @@ public final class LoomNavigationStage: LoomHostView {
             page.frame = frame
         case .animate:
             let shown = page.shownFrame
+            let shownBounds = CGRect(origin: .zero, size: shown.size)
             page.frame = frame
-            let change = LoomPageFrameChange(shownY: shown.minY, shownBounds: page.bounds, placedY: frame.minY, placedBounds: page.bounds)
-            guard let y = change.slidesFrom else { return }
+            let change = LoomPageFrameChange(shownY: shown.minY, shownBounds: shownBounds, placedY: frame.minY, placedBounds: page.bounds)
+            guard change.slidesFrom != nil || change.growsFrom != nil else { return }
             let motion = Self.headerMotion
-            page.slide(from: CGPoint(x: shown.minX - frame.minX, y: y - frame.minY), LoomAnimationTiming(kind: motion.timing.kind, duration: motion.duration, delay: 0), completion: nil)
+            page.slide(from: CGPoint(x: shown.minX - frame.minX, y: shown.minY - frame.minY),
+                       size: CGSize(width: shown.width - frame.width, height: shown.height - frame.height),
+                       LoomAnimationTiming(kind: motion.timing.kind, duration: motion.duration, delay: 0), completion: nil)
         }
     }
 

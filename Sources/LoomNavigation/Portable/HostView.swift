@@ -182,11 +182,12 @@ open class LoomHostView: NSObject, LoomFocusHost {
     public var shownScale: CGSize { pose?()?.scale ?? CGSize(width: 1, height: 1) }
 
     public var shownFrame: CGRect {
-        let resting = frame.offsetBy(dx: CGFloat(motion.presentation.positionX), dy: CGFloat(motion.presentation.positionY))
+        let size = CGSize(width: frame.width + CGFloat(motion.presentation.width), height: frame.height + CGFloat(motion.presentation.height))
+        let resting = CGRect(x: frame.minX + CGFloat(motion.presentation.positionX), y: frame.minY + CGFloat(motion.presentation.positionY), width: size.width, height: size.height)
         let offset = pose?()?.offset ?? .zero, scale = shownScale
         guard offset != .zero || scale != CGSize(width: 1, height: 1) else { return resting }
-        let size = CGSize(width: resting.width * scale.width, height: resting.height * scale.height)
-        return CGRect(x: resting.midX - size.width / 2 + offset.x, y: resting.midY - size.height / 2 + offset.y, width: size.width, height: size.height)
+        let scaled = CGSize(width: resting.width * scale.width, height: resting.height * scale.height)
+        return CGRect(x: resting.midX - scaled.width / 2 + offset.x, y: resting.midY - scaled.height / 2 + offset.y, width: scaled.width, height: scaled.height)
     }
 
     public var shownOpacity: Double { pose?()?.opacity ?? (isFading ? motion.presentation.opacity : Double(alphaValue)) }
@@ -425,17 +426,22 @@ open class LoomHostView: NSObject, LoomFocusHost {
         for view in subviews { view.move(to: next) }
     }
 
-    public func slide(from offset: CGPoint, _ timing: LoomAnimationTiming, completion: ((Bool) -> Void)?) {
+    public func slide(from offset: CGPoint, size: CGSize = .zero, _ timing: LoomAnimationTiming, completion: ((Bool) -> Void)?) {
         slide += 1
         let turn = slide, now = LoomHostMotion.now()
         LoomHostMotion.timeline.commit(at: now) {
             $0.set(motion, .positionX, to: Double(offset.x))
             $0.set(motion, .positionY, to: Double(offset.y))
+            $0.set(motion, .width, to: Double(size.width))
+            $0.set(motion, .height, to: Double(size.height))
         }
         isSliding = true
-        let along: LoomAnimationProperty = offset.x != 0 ? .positionX : .positionY
+        let along: LoomAnimationProperty = offset.x != 0 ? .positionX : offset.y != 0 ? .positionY : size.width != 0 ? .width : .height
         LoomHostMotion.timeline.commit(at: now) {
-            $0.set(motion, along == .positionX ? .positionY : .positionX, to: 0, timing: timing)
+            if along != .positionX { $0.set(motion, .positionX, to: 0, timing: timing) }
+            if along != .positionY { $0.set(motion, .positionY, to: 0, timing: timing) }
+            if along != .width { $0.set(motion, .width, to: 0, timing: timing) }
+            if along != .height { $0.set(motion, .height, to: 0, timing: timing) }
             $0.set(motion, along, to: 0, timing: timing) { [weak self] finished in
                 if let self, self.slide == turn { self.isSliding = false }
                 completion?(finished)
@@ -451,6 +457,8 @@ open class LoomHostView: NSObject, LoomFocusHost {
         LoomHostMotion.timeline.commit(at: LoomHostMotion.now()) {
             $0.set(motion, .positionX, to: 0)
             $0.set(motion, .positionY, to: 0)
+            $0.set(motion, .width, to: 0)
+            $0.set(motion, .height, to: 0)
         }
     }
 
