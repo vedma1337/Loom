@@ -1404,6 +1404,8 @@ public final class LoomView: LoomHostView, LoomRuntimeDelegate, LoomDocumentHost
         if window != nil { updateIfPending() } else {
             endPaging()
             closeWindowOverlays()
+            clearTextSelection()
+            surface.closeSwipedRow()
         }
         syncHostedLayers()
         followsKeyWindow()
