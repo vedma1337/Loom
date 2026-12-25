@@ -69,7 +69,9 @@ final class TextLayout {
             grid = LoomLineGrid(ascent: CGFloat(ascent), descent: CGFloat(descent), fixedHeight: CGFloat(height))
         } else {
             let line = CGFloat((ascent + descent).rounded(.down))
-            grid = LoomLineGrid(height: line, spacing: LoomTextBaseline.spacing(lineHeight: line))
+            let spacing = LoomTextBaseline.spacing(lineHeight: line)
+            let reference = shaper.metrics(Face(family: Palette.system, size: face.size, weight: 400)).font
+            grid = LoomLineGrid(height: line, spacing: spacing, lift: LoomTextBaseline.lift(metrics.font, lineHeight: line, spacing: spacing, matching: reference))
         }
         lineHeight = grid.lineHeight
         height = Double(grid.advance)

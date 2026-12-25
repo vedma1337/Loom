@@ -35,6 +35,36 @@ final class LineHeightTests: XCTestCase {
             XCTAssertEqual(type.placed(try XCTUnwrap(texts.first)).block.baselines, [Double(baseline)], "\(size)")
         }
     }
+
+    func testThemeFontsShareTheSystemBaselinePlacement() throws {
+        let type = try typesetter()
+        var lifts: [CGFloat] = []
+        for size in 10...26 {
+            let face = Face(family: Palette.serif, size: Double(size), weight: 400)
+            let metrics = type.shaper.metrics(face)
+            let height = CGFloat((metrics.ascent + metrics.descent).rounded(.down))
+            let spacing = LoomTextBaseline.spacing(lineHeight: height)
+            let reference = type.shaper.metrics(Face(family: Palette.system, size: Double(size), weight: 400)).font
+            let lift = LoomTextBaseline.lift(metrics.font, lineHeight: height, spacing: spacing, matching: reference)
+            lifts.append(lift)
+            let block = type.line("Hg", face, Ink(0, 0, 0))
+            XCTAssertEqual(try XCTUnwrap(block.baselines.first), Double(height - spacing * 2 + lift), "\(size)")
+        }
+        XCTAssertTrue(lifts.contains { $0 != 0 })
+        for size in 10...26 {
+            let reference = type.shaper.metrics(Face(family: Palette.system, size: Double(size), weight: 400)).font
+            for name in LoomFontWeight.names {
+                let weight = LoomFontWeight(named: name).number
+                let face = Face(family: Palette.system, size: Double(size), weight: weight)
+                let metrics = type.shaper.metrics(face)
+                let height = CGFloat((metrics.ascent + metrics.descent).rounded(.down))
+                let spacing = LoomTextBaseline.spacing(lineHeight: height)
+                let block = type.line("Hg", face, Ink(0, 0, 0))
+                XCTAssertEqual(LoomTextBaseline.lift(metrics.font, lineHeight: height, spacing: spacing, matching: reference), 0, "\(size) \(name)")
+                XCTAssertEqual(try XCTUnwrap(block.baselines.first), Double(height - spacing * 2), "\(size) \(name)")
+            }
+        }
+    }
     #endif
 
     func testAccentsAndDescendersAreDrawnInFull() throws {
