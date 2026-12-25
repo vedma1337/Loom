@@ -27,8 +27,7 @@ public extension LoomView {
     static func releaseActivePointerLock() { releasePointerLocks() }
 
     func reload(context: LoomUIContext, document: Document, bindLazyRowResources: ((LoomView) -> Void)? = nil) {
-        update(context: context, document: document)
-        bindLazyRowResources?(self)
+        update(context: context, document: document, bindLazyRowResources: bindLazyRowResources)
     }
 
     static let keyFieldKeyCodes: [UInt16] = [48, 123, 124]
