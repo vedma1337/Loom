@@ -858,7 +858,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
     }
 
     private func uncoveredHit(_ p: CGPoint, _ match: (Element, CGPoint) -> Bool) -> (element: Element, local: CGPoint)? {
-        var cover = LoomNativeCover(in: runtime.document)
+        var cover = LoomNativeCover(in: runtime.document, isRaised: hostRaises)
         return hit(runtime.root, p) { !cover.hides($0) && match($0, $1) }
     }
 
@@ -1136,8 +1136,9 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             && hit(p) { Self.interactive($0) || Self.draggable($0) || Self.scrollable($0) || Field.takes($0) } == nil
     }
 
-    private func takesAboveNatives(_ p: CGPoint) -> Bool {
-        hit(p) { e in (Self.interactive(e) || Self.draggable(e)) && sequence(first: e, next: \.parent).contains { $0.style.aboveNatives } } != nil
+    private func takesRaised(_ p: CGPoint, in plane: RaisedPlane) -> Bool {
+        if case let .scroll(scroll) = plane { return hostTakesRaised(p, over: scroll) }
+        return hit(p) { e in (Self.interactive(e) || Self.draggable(e)) && sequence(first: e, next: \.parent).contains { painter.plane(of: $0) == plane } } != nil
     }
 
     private func takesOverSunk(_ p: CGPoint) -> Bool {
@@ -1147,7 +1148,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
     private func screen(in e: Element, takes p: CGPoint, under passed: [Screen] = []) -> Bool {
         if e.kind == .media, let layer = raised[Painter.source(e)] {
             guard !passed.contains(where: { $0 === layer.screen }) else { return false }
-            return layer.presented.map { $0.isForeground && $0.takes(p) } ?? layer.screen.takesAboveNatives(layer.screen.local(p))
+            return layer.presented.map { $0.isForeground && $0.takes(p) } ?? layer.screen.takesRaised(layer.screen.local(p), in: layer.plane)
         }
         if e.kind == .media, let child = lifted[Painter.source(e)] { return !passed.contains { $0 === child } && child.takesOverSunk(child.local(p)) }
         guard e.kind == .media, let child = nested[Painter.source(e)], !passed.contains(where: { $0 === child }), child.isReached?(p) != false else { return false }
