@@ -237,6 +237,27 @@ final class MatchedGeometryTests: XCTestCase {
         check(try look(stage).frame, 0, -80, 40, 40)
     }
 
+    func testAViewMovesOutOfAClippedContainerFarOutsideTheWindow() throws {
+        let stage = try stage("""
+        ScrollView {
+            VStack(spacing: 0, alignment: .leading) {
+                Spacer().frame(height: 300)
+                ZStack(alignment: .topLeading) {
+                    if !on { \(Self.square).matchedGeometry("m").animation("linear", duration: 1).id("old") }
+                }.frame(width: 60, height: 30).clip()
+            }
+        }.fillWidth().fillHeight()
+        if on { \(Self.square).margin(leading: 100, top: 40).matchedGeometry("m").animation("linear", duration: 1).id("new") }
+        """)
+        _ = stage.frame(0)
+        _ = change(stage, at: 1)
+        check(try look(stage).frame, 0, 300, 40, 40)
+        _ = stage.frame(1.5)
+        check(try look(stage).frame, 50, 170, 40, 40)
+        XCTAssertNil(stage.frame(2))
+        check(try look(stage).frame, 100, 40, 40, 40)
+    }
+
     func testAViewThatMovesPlaysNoTransitionAndTheOldOneLeavesNoCopy() throws {
         let square = Self.square
         for side in ["fade/1/linear", "slideLeft/1/linear", "slideBottomFade@100/1/spring", "none/1/linear+x10"] {

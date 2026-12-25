@@ -260,6 +260,7 @@ public final class Painter {
     let document: Document
     private let raisingPaths: [Bool]
     private let loweredPaths: [Bool]
+    private let matchedPaths: [Bool]
     private let pinsHeaders: Bool
     private let blendPaths: [Bool]
     private var usesBlend: Bool { !blendPaths.isEmpty && !blendsStandAlone }
@@ -286,6 +287,7 @@ public final class Painter {
         tilts = PointerTilts(document, scrollPaths)
         loweredPaths = document.uses(.belowNatives) ? document.memoized("loweredPaths") { document.paths(to: document.nodes.map { $0.prop(.belowNatives) != nil }) } : []
         raisingPaths = document.uses(.zIndex) ? document.memoized("raisingPaths") { document.paths(to: document.nodes.map { $0.prop(.zIndex) != nil }) } : []
+        matchedPaths = document.uses(.matchedGeometry) ? document.memoized("matchedPaths") { document.paths(to: document.nodes.map { $0.prop(.matchedGeometry) != nil }) } : []
         pinsHeaders = document.uses(.sticky)
         blendPaths = document.uses(.blend) ? document.memoized("blendPaths") { document.paths(to: document.nodes.map { $0.prop(.blend) != nil }) } : []
         cutHolders = blendPaths.isEmpty ? [] : document.memoized("cutHolders") { document.cutHolders }
@@ -585,6 +587,8 @@ public final class Painter {
     private func leadsBelow(_ e: Element) -> Bool { !loweredPaths.isEmpty && loweredPaths[Int(e.node)] && !e.kind.isScroll && !e.isLazy }
 
     private func raises(_ e: Element) -> Bool { !raisingPaths.isEmpty && raisingPaths[Int(e.node)] && e.raisesChildren }
+
+    private func holdsMatched(_ e: Element) -> Bool { !matchedPaths.isEmpty && matchedPaths[Int(e.node)] }
 
     func showsAll(_ e: Element) -> Bool {
         switch e.kind {
@@ -1032,7 +1036,7 @@ public final class Painter {
         let bounds = CGRect(origin: .zero, size: frame.size)
         if look.isFrameOnly {
             if leaf { return }
-        } else if (look.clips || leaf) && !place.area(bounds).touches(visible, within: 60) {
+        } else if (look.clips || leaf) && !place.area(bounds).touches(visible, within: 60) && !(e.hasChildren && holdsMatched(e)) {
             return cull()
         }
         var c = canvas
@@ -1141,7 +1145,7 @@ public final class Painter {
             animations.note(e, c.place.bounds(bounds), e.kind == .circle ? look.radii(e, frame.size) : shown?.radii.clamped(frame.size) ?? look.radii(e, frame.size))
         }
         let blur = blur(of: e, look, shown)
-        if (look.clips || leaf) && look.path == nil && !area.touches(visible, within: 60 + 3 * blur * c.t.magnitude) && (bend == nil || !c.reaches(visible.wider(60 + 3 * blur * c.t.magnitude), bounds, bend)) {
+        if (look.clips || leaf) && look.path == nil && !area.touches(visible, within: 60 + 3 * blur * c.t.magnitude) && (bend == nil || !c.reaches(visible.wider(60 + 3 * blur * c.t.magnitude), bounds, bend)) && !(e.hasChildren && holdsMatched(e)) {
             culled = true
             return cull()
         }
