@@ -77,6 +77,9 @@ impl Matches {
     pub fn moving(&self) -> bool {
         !self.moving.is_empty()
     }
+    pub fn watches(&self) -> bool {
+        self.clock.is_some() && !self.ids.is_empty()
+    }
     pub fn named(&self, e: u32) -> bool {
         self.clock.is_some() && self.ids.contains_key(&e)
     }
