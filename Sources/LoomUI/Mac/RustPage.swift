@@ -241,6 +241,7 @@ final class LoomRustPage {
     private var isMoving = false
     private var stopFrames: (() -> Void)?
     private var drawn: [UInt64: Drawn] = [:]
+    private var spares = LoomSpareRenderers()
     private var isWorking = false
     private var waiting: (reason: LoomRustTimes.Reason, swift: Double)?
     private var scrollBranches: [Bool] = []
@@ -324,9 +325,9 @@ final class LoomRustPage {
         guard let rows = reader.rows() else { return nil }
         if kind == .glass { return surface(id, rows, bytes, frame, theme) }
         guard let made = Element.detached(rows, vectors: view.runtime.document.vectors, contentOnly: true) else { return nil }
-        let layer = CALayer()
-        if view.nativeKinds.contains(made.element.kind), view.renderer.hostedLayers?(made.element) == nil { return layer }
-        let renderer = Renderer(theme: view.renderer.theme, root: layer)
+        if view.nativeKinds.contains(made.element.kind), view.renderer.hostedLayers?(made.element) == nil { return CALayer() }
+        let renderer = spares.take(kind, theme: view.renderer.theme, scale: view.renderer.scale) ?? Renderer(theme: view.renderer.theme, root: CALayer())
+        let layer = renderer.root
         renderer.scale = view.renderer.scale
         renderer.textSystem = view.textSystem
         renderer.images = view.renderer.images
@@ -541,6 +542,7 @@ final class LoomRustPage {
         stopFrames = nil
         drawn.values.forEach(clear)
         drawn.removeAll()
+        spares.removeAll()
     }
 
     private func clear(_ old: Drawn) {
@@ -552,6 +554,7 @@ final class LoomRustPage {
         for (id, old) in drawn where old.layer.superlayer == nil {
             clear(old)
             drawn[id] = nil
+            spares.give(old.renderer, of: old.element, LoomMacResource(rawValue: UInt32(id & 255)))
         }
     }
 

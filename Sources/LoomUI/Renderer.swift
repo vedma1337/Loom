@@ -524,6 +524,27 @@ final class Renderer {
         LoomLayerTransaction.commit()
     }
 
+    func startOver(without element: Element) {
+        LoomLayerTransaction.begin(animated: false)
+        defer { LoomLayerTransaction.commit() }
+        for text in emojiLayers.allObjects { text.dropEmoji() }
+        ImageLayer.endRequests(under: root)
+        detach(element)
+        for layer in pool.values.joined() {
+            if layer.themeSlot >= 0 { unbindTheme(layer) }
+            (layer as? ImageLayer)?.imageRenderer = nil
+            (layer as? TextLayer)?.renderer = nil
+            Renderer.dismantle(layer)
+        }
+        Renderer.dismantle(root)
+        root.frame = .zero
+        pool.removeAll(keepingCapacity: true)
+        boundLayers.compact()
+        imageHandoff.removeAll()
+        shownImages.removeAll()
+        initial = true
+    }
+
     private static func dismantle(_ layer: CALayer) {
         guard let sublayers = layer.sublayers else { return }
         for s in sublayers { dismantle(s) }
