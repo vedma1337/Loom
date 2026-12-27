@@ -802,7 +802,7 @@ impl Render for Screen {
                         });
                         let Some(shown) = staged else {
                             if !window.is_visible() {
-                                return (SHOWN.with_borrow(Option::clone).filter(matches).map(|s| s.scene).unwrap_or_default(), None);
+                                return (SHOWN.with_borrow(Option::clone).filter(matches).map(|s| s.scene).unwrap_or_default(), None, frame::areas(window));
                             }
                             SHOWN.set(None);
                             return Default::default();
@@ -810,9 +810,9 @@ impl Render for Screen {
                         surface::painted(shown.scene.len());
                         SHOWN.set(Some(shown.clone()));
                         let stills = shown.steps.map(|steps| (steps.prepaint(bounds, window, cx), steps));
-                        (shown.scene, stills)
+                        (shown.scene, stills, frame::areas(window))
                     },
-                    |bounds, (scene, stills), window, cx| {
+                    |bounds, (scene, stills, areas), window, cx| {
                         panes::enter(window);
                         if PENDING.with_borrow_mut(|p| p.shield.take_if(|wanted| *wanted)).is_some() {
                             shield::settle(window, cx, panes::shield(true));
@@ -822,7 +822,7 @@ impl Render for Screen {
                             Some((stills, steps)) => steps.paint(&scene, stills, window, cx),
                             None => scene.paint(window, cx),
                         }
-                        frame::paint(window, cx);
+                        frame::paint(areas, window, cx);
                         listen(window);
                         drops::listen(window);
                         drag_out::listen(window, cx);

@@ -1282,7 +1282,7 @@ public final class DesktopStage: LoomWindowSystem {
 
     private var bar: CGFloat {
         guard RenderWindows.current.stage === self, (window as? LoomPresentedWindow)?.canBecomeKey != false else { return 0 }
-        return CGFloat(Self.frameInset(window.title, Ink(window.root.backgroundColor)?.packed ?? 0))
+        return CGFloat(Self.frameInset(window.title, Ink((window as? LoomPresentedWindow)?.titleBarColor ?? window.root.backgroundColor)?.packed ?? 0))
     }
 
     public func follow(_ size: CGSize) {
@@ -1295,7 +1295,7 @@ public final class DesktopStage: LoomWindowSystem {
         }
         window.root.frame = content
         guard let window = window as? LoomPresentedWindow else { return }
-        arranged ? window.resizedBySystem() : window.settle()
+        arranged ? window.tellFrame() : window.settle()
     }
 
     public func hold(_ isHeld: Bool, pulled: Bool) {

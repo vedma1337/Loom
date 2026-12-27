@@ -205,7 +205,8 @@ fn offset(window: &Window, cx: &App) -> Point<Pixels> {
 
 pub fn title_bar(id: u32, title: String) -> TitlebarOptions {
     let buttons = STARTS.with_borrow(|starts| starts.get(&id).and_then(|start| start.buttons));
-    TitlebarOptions { title: Some(title.into()), appears_transparent: buttons.is_some(), traffic_light_position: buttons }
+    let is_covered = buttons.is_some() || cfg!(any(test, target_os = "windows")) && wm::draws_bar(id);
+    TitlebarOptions { title: Some(title.into()), appears_transparent: is_covered, traffic_light_position: buttons }
 }
 
 fn anchored(frame: Bounds<Pixels>, parent: AnyWindowHandle, origin: Point<Pixels>, scale: f32) -> WindowKind {
@@ -477,7 +478,7 @@ pub fn loom_host_full_screen(wanted: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::desktop::wm::{LoomHostLimits, loom_host_bare_window, loom_host_limit_window};
+    use crate::desktop::wm::{LoomHostLimits, loom_host_bare_window, loom_host_draw_title_bar, loom_host_limit_window};
     use gpui::{AppContext, TestAppContext};
 
     fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
@@ -658,6 +659,10 @@ mod tests {
         let bar = title_bar(91, "Loom".into());
         assert_eq!((bar.title.as_deref(), bar.appears_transparent, bar.traffic_light_position), (Some("Loom"), true, Some(point(px(19.), px(18.)))));
         assert!(!title_bar(92, "Loom".into()).appears_transparent);
+        loom_host_draw_title_bar(92, true);
+        let bar = title_bar(92, "Loom".into());
+        assert_eq!((bar.appears_transparent, bar.traffic_light_position), (true, None));
+        wm::closed(92);
     }
 
     #[test]

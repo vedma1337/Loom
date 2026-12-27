@@ -13,7 +13,7 @@ public protocol LoomWindowPresenter: AnyObject {
     func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool)
     var hasKeyWindow: Bool { get }
     func becameKey(_ window: LoomViewWindow)
-    func setOnTop(_ window: LoomPresentedWindow, _ onTop: Bool)
+    func restyle(_ window: LoomPresentedWindow)
     func limit(_ window: LoomPresentedWindow)
     func drag(_ window: LoomPresentedWindow)
 }
@@ -23,7 +23,7 @@ public extension LoomWindowPresenter {
     func activate(_ window: LoomPresentedWindow) {}
     var hasKeyWindow: Bool { true }
     func becameKey(_ window: LoomViewWindow) {}
-    func setOnTop(_ window: LoomPresentedWindow, _ onTop: Bool) {}
+    func restyle(_ window: LoomPresentedWindow) {}
     func limit(_ window: LoomPresentedWindow) {}
     func drag(_ window: LoomPresentedWindow) {}
 }
@@ -52,7 +52,8 @@ open class LoomPresentedWindow: LoomViewWindow {
     @_spi(LoomDesktop) public private(set) var isBecomingKey = false
     public var limits = LoomWindowLimits() { didSet { if limits != oldValue { Self.presenter?.limit(self) } } }
     public var isBorderless = false
-    public var staysOnTop = false { didSet { if staysOnTop != oldValue { Self.presenter?.setOnTop(self, staysOnTop) } } }
+    public var titleBarColor: LoomColor? { didSet { if titleBarColor != oldValue { Self.presenter?.restyle(self); LoomHostMotion.requestFrame(in: self) } } }
+    public var staysOnTop = false { didSet { if staysOnTop != oldValue { Self.presenter?.restyle(self) } } }
     public var onFrameChange: (() -> Void)?
     public var onResizeEnd: (() -> Void)?
     private var settledFrame = CGRect.zero
@@ -137,8 +138,6 @@ open class LoomPresentedWindow: LoomViewWindow {
         tellFrame()
     }
 
-    @_spi(LoomDesktop) public func resizedBySystem() { tellFrame() }
-
     @_spi(LoomDesktop) public func resizeEnded(_ end: ResizeEnd) {
         if end != .given { requests = 0 }
         let keeps = isShownFullScreen || requests == Self.mostRequests || !isBorderless && limits.isOnlyLeast
@@ -148,7 +147,7 @@ open class LoomPresentedWindow: LoomViewWindow {
         if !answers { onResizeEnd?() }
     }
 
-    private func tellFrame() {
+    @_spi(LoomDesktop) public func tellFrame() {
         guard frame != heardFrame else { return }
         heardFrame = frame
         onFrameChange?()

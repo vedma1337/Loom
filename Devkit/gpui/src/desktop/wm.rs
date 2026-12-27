@@ -27,6 +27,7 @@ pub struct LoomHostLimits {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Wish {
     bare: bool,
+    draws_bar: bool,
     on_top: bool,
     limits: LoomHostLimits,
     scale: f32,
@@ -56,7 +57,13 @@ fn wish(id: u32) -> Option<Wish> {
 }
 
 fn ask(id: u32, change: impl FnOnce(&mut Wish)) {
-    WINDOWS.with_borrow_mut(|windows| change(&mut windows.entry(id).or_default().wish));
+    let known = wish(id).unwrap_or_default();
+    let mut wanted = known;
+    change(&mut wanted);
+    if wanted == known {
+        return;
+    }
+    WINDOWS.with_borrow_mut(|windows| windows.entry(id).or_default().wish = wanted);
     if panes::is_open(id) {
         IS_ASKED.set(true);
         window::loom_host_signal();
@@ -65,6 +72,10 @@ fn ask(id: u32, change: impl FnOnce(&mut Wish)) {
 
 pub fn is_bare(id: u32) -> bool {
     wish(id).is_some_and(|wish| wish.bare)
+}
+
+pub fn draws_bar(id: u32) -> bool {
+    wish(id).is_some_and(|wish| wish.draws_bar)
 }
 
 pub fn settles(id: u32) -> bool {
@@ -103,6 +114,10 @@ pub fn apply(id: u32, window: &Window) {
     if wish.bare != done.bare {
         system::drop_border(window);
     }
+    #[cfg(target_os = "windows")]
+    if wish.draws_bar != done.draws_bar {
+        window.set_native_titlebar_visibility(!wish.draws_bar);
+    }
     if wish.on_top != done.on_top {
         system::keep_on_top(window, wish.on_top);
     }
@@ -117,6 +132,11 @@ pub fn loom_host_bare_window(id: u32) {
     if !panes::is_open(id) {
         ask(id, |wish| wish.bare = true);
     }
+}
+
+#[ffi_export]
+pub fn loom_host_draw_title_bar(id: u32, draws: bool) {
+    ask(id, |wish| wish.draws_bar = draws);
 }
 
 #[ffi_export]
@@ -178,6 +198,11 @@ pub mod tests {
         assert!(!settles(95));
         loom_host_bare_window(95);
         assert!(is_bare(95) && settles(95));
+        closed(95);
+        loom_host_draw_title_bar(95, true);
+        assert!(draws_bar(95) && !settles(95));
+        loom_host_draw_title_bar(95, false);
+        assert!(!draws_bar(95));
         closed(95);
         assert_eq!((least(95), settles(95), is_bare(95)), (None, false, false));
     }

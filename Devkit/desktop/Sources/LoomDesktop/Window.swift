@@ -14,7 +14,7 @@ enum Desktop {
     #endif
     static var move: (UInt32) -> Void = { loom_host_move_window($0) }
     static var drag: () -> Void = { loom_host_drag_window() }
-    static var stayOnTop: (UInt32, Bool) -> Void = { loom_host_stay_on_top($0, $1) }
+    static var restyle: (UInt32, _ isOnTop: Bool, _ drawsTitleBar: Bool) -> Void = { loom_host_stay_on_top($0, $1); loom_host_draw_title_bar($0, $2) }
     static var limit: (UInt32, LoomWindowLimits) -> Void = { loom_host_limit_window($0, $1.hosted) }
     static var running: (@escaping () -> Bool) -> Bool = { $0() }
     private static let hostWillTerminate = Notification.Name("LoomDesktop.hostWillTerminate")

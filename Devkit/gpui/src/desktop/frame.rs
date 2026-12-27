@@ -6,6 +6,8 @@ use gpui::{
 use safer_ffi::prelude::*;
 use std::cell::{Cell, RefCell};
 
+mod flat;
+
 const BAR: f32 = 36.;
 const GRIP: f32 = 5.;
 const CORNER: f32 = 14.;
@@ -20,6 +22,7 @@ pub struct Shape {
     tiling: Tiling,
     maximized: bool,
     bare: bool,
+    flat: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,14 +61,16 @@ pub fn swap(kept: &mut Kept) {
 fn shape(decorations: Decorations, maximized: bool, fullscreen: bool, bare: bool) -> Option<Shape> {
     match decorations {
         _ if fullscreen => None,
-        Decorations::Client { tiling } => Some(Shape { tiling, maximized, bare }),
-        Decorations::Server => bare.then_some(Shape { tiling: Tiling::default(), maximized, bare }),
+        Decorations::Client { tiling } => Some(Shape { tiling, maximized, bare, flat: false }),
+        Decorations::Server => bare.then_some(Shape { tiling: Tiling::default(), maximized, bare, flat: false }),
     }
 }
 
 pub fn begin(window: &Window) {
     let bare = cfg!(any(test, not(target_os = "macos"))) && wm::is_bare(panes::current());
-    SHAPE.set(shape(window.window_decorations(), window.is_maximized(), window.is_fullscreen(), bare));
+    let flat = cfg!(any(test, target_os = "windows")) && !bare && !window.is_fullscreen() && wm::draws_bar(panes::current());
+    let flat = flat.then(|| Shape { tiling: Tiling::default(), maximized: window.is_maximized(), bare, flat });
+    SHAPE.set(flat.or_else(|| shape(window.window_decorations(), window.is_maximized(), window.is_fullscreen(), bare)));
     ASKED.set(false);
 }
 
@@ -78,7 +83,7 @@ pub fn loom_host_frame_inset(title: char_p::Ref<'_>, color: u32) -> f32 {
         }
     });
     COLOR.set(color);
-    SHAPE.get().filter(|shape| !shape.bare).map_or(0., |_| BAR)
+    SHAPE.get().filter(|shape| !shape.bare).map_or(0., |shape| if shape.flat { flat::HEIGHT } else { BAR })
 }
 
 fn shown() -> Option<Shape> {
@@ -136,12 +141,24 @@ fn layout(cx: &App) -> WindowButtonLayout {
 }
 
 fn found(position: Point<Pixels>, window: &Window, cx: &App) -> Option<Part> {
-    part(position, window.viewport_size(), shown()?, layout(cx))
+    match shown()? {
+        shape if shape.flat => flat::part(position, window.viewport_size().width, window.window_controls()),
+        shape => part(position, window.viewport_size(), shape, layout(cx)),
+    }
+}
+
+fn is_flat() -> bool {
+    shown().is_some_and(|shape| shape.flat)
+}
+
+pub fn areas(window: &mut Window) -> flat::Areas {
+    if is_flat() { flat::areas(window) } else { Vec::new() }
 }
 
 pub fn press(position: Point<Pixels>, button: MouseButton, clicks: usize, window: &mut Window, cx: &mut App) -> bool {
     let Some(part) = found(position, window, cx) else { return false };
     match (part, button) {
+        _ if is_flat() => {}
         (Part::Edge(edge), MouseButton::Left) => carry::resize(edge, window, cx),
         (Part::Bar, MouseButton::Left) if clicks == 2 => window.zoom_window(),
         (Part::Bar, MouseButton::Right) => window.show_window_menu(position),
@@ -217,8 +234,14 @@ pub fn fill_below(content: Bounds<Pixels>, window: &mut Window) {
     }
 }
 
-pub fn paint(window: &mut Window, cx: &mut App) {
+pub fn paint(areas: flat::Areas, window: &mut Window, cx: &mut App) {
     let Some(shape) = shown() else { return };
+    for (area, hitbox) in areas {
+        window.insert_window_control_hitbox(area, hitbox);
+    }
+    if shape.flat {
+        return flat::paint(shape, HOVER.get(), ink(COLOR.get()), window);
+    }
     if let Some(part) = HOVER.get() {
         window.set_window_cursor_style(if let Part::Edge(edge) = part { cursor(edge) } else { CursorStyle::Arrow });
     }
@@ -300,7 +323,7 @@ mod tests {
     ];
 
     fn free() -> Shape {
-        Shape { tiling: Tiling::default(), maximized: false, bare: false }
+        Shape { tiling: Tiling::default(), maximized: false, bare: false, flat: false }
     }
 
     fn close_only() -> WindowButtonLayout {

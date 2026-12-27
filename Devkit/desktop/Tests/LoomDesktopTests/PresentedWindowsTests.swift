@@ -26,7 +26,7 @@ final class PresentedWindowsTests: XCTestCase {
     private var asked: [(UInt32, Bool?)] = []
     private let turn = Desktop.turnFullScreen, place = Desktop.placeWindow, retitle = Desktop.retitle, shield = Desktop.shield, signal = Desktop.signal, isWindowActive = Screen.isWindowActive
     private let presenter = PresentedWindows.shared
-    private let hooks = (Desktop.stayOnTop, Desktop.limit, Desktop.reframeWindow, Desktop.move, Desktop.drag, Desktop.onHold, DesktopStage.frameInset)
+    private let hooks = (Desktop.restyle, Desktop.limit, Desktop.reframeWindow, Desktop.move, Desktop.drag, Desktop.onHold, DesktopStage.frameInset)
 
     override func setUpWithError() throws {
         DesktopStage.install(presenter: PresentedWindows.shared)
@@ -48,7 +48,7 @@ final class PresentedWindowsTests: XCTestCase {
         Desktop.endDocuments()
         (Desktop.main.place, Desktop.main.workArea) = (nil, .zero)
         (Desktop.turnFullScreen, Desktop.placeWindow, Desktop.retitle, Desktop.shield, Desktop.signal, Screen.isWindowActive, LoomPresentedWindow.presenter) = (turn, place, retitle, shield, signal, isWindowActive, nil)
-        (Desktop.stayOnTop, Desktop.limit, Desktop.reframeWindow, Desktop.move, Desktop.drag, Desktop.onHold, DesktopStage.frameInset) = hooks
+        (Desktop.restyle, Desktop.limit, Desktop.reframeWindow, Desktop.move, Desktop.drag, Desktop.onHold, DesktopStage.frameInset) = hooks
     }
 
     private func window(_ source: String = #"Button("Add") { emit("add") }.id("add").frame(width: 100, height: 40)"#, onAdd: @escaping () -> Void = {}) throws -> Window {
@@ -680,8 +680,8 @@ final class PresentedWindowsTests: XCTestCase {
     }
 
     func testTheBarThatLoomDrawsIsAPartOfTheSize() throws {
-        DesktopStage.frameInset = { _, _ in 36 }
-        let (_, host, stage, places) = try film(least: CGSize(width: 320, height: 180), most: 500)
+        DesktopStage.frameInset = { $1 == 0x000000ff ? 36 : 0 }
+        let (_, host, stage, places) = try film(least: CGSize(width: 320, height: 180), most: 500) { $0.titleBarColor = .black }
         for (height, asked) in [(200, []), (180, []), (500, []), (510, [500]), (170, [180])] as [(Float, [CGFloat])] {
             places.frames = []
             pull(stage) { draw(host, 400, height) }
@@ -771,14 +771,15 @@ final class PresentedWindowsTests: XCTestCase {
 
     func testAWindowOpensOnTopAndTheMainWindowCanBeRaisedAndDragged() throws {
         var asked: [String] = []
-        Desktop.stayOnTop = { asked.append("\($0) top \($1)") }
+        Desktop.restyle = { asked.append("\($0) top \($1) bar \($2)") }
         Desktop.drag = { asked.append("\(Desktop.window.id) drag") }
         let window = try window()
         window.staysOnTop = true
         window.orderFront(nil)
         main.staysOnTop = true
+        for _ in 0 ..< 2 { main.titleBarColor = .black }
         main.drag()
-        XCTAssertEqual(asked, ["\(try XCTUnwrap(presenter.host(of: window)).id) top true", "0 top true", "0 drag"])
+        XCTAssertEqual(asked, ["\(try XCTUnwrap(presenter.host(of: window)).id) top true bar false", "0 top true bar false", "0 top true bar true", "0 drag"])
     }
 
     func testAWindowWithoutABorderDrawsOnItsOwnAndLeavesWithTheMainOne() throws {

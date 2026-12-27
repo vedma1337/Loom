@@ -72,7 +72,7 @@ final class PresentedWindows: LoomWindowPresenter {
 
     private func prepare(_ host: HostWindow, for window: LoomPresentedWindow) {
         if window.limits != LoomWindowLimits() { Desktop.limit(host.id, window.limits) }
-        if window.staysOnTop { Desktop.stayOnTop(host.id, true) }
+        Desktop.restyle(host.id, window.staysOnTop, window.titleBarColor != nil)
     }
 
     func withdraw(_ window: LoomPresentedWindow) {
@@ -98,7 +98,7 @@ final class PresentedWindows: LoomWindowPresenter {
     }
 
     func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) { host(of: window)?.stage?.turn(fullScreen: full) }
-    func setOnTop(_ window: LoomPresentedWindow, _ onTop: Bool) { if let host = host(of: window) { Desktop.stayOnTop(host.id, onTop) } }
+    func restyle(_ window: LoomPresentedWindow) { if let host = host(of: window) { Desktop.restyle(host.id, window.staysOnTop, window.titleBarColor != nil) } }
     func limit(_ window: LoomPresentedWindow) { if let host = host(of: window) { Desktop.limit(host.id, window.limits) } }
 
     func drag(_ window: LoomPresentedWindow) {

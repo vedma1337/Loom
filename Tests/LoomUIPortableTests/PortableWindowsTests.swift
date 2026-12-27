@@ -15,7 +15,7 @@ final class PortableWindowsTests: XCTestCase {
         func activate(_ window: LoomPresentedWindow) { log.append("activate \(window.name)") }
         func place(_ window: LoomPresentedWindow, _ frame: CGRect) { log.append("place \(Int(frame.minX)) \(Int(frame.width))") }
         func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) { log.append("full \(full)") }
-        func setOnTop(_ window: LoomPresentedWindow, _ onTop: Bool) { log.append("top \(onTop)") }
+        func restyle(_ window: LoomPresentedWindow) { log.append("top \(window.staysOnTop)") }
         func limit(_ window: LoomPresentedWindow) { log.append("limit \(Int(window.minSize.width))") }
         func drag(_ window: LoomPresentedWindow) { log.append("drag") }
     }
@@ -92,7 +92,7 @@ final class PortableWindowsTests: XCTestCase {
         presenter.log = []
         func resize(_ width: CGFloat, _ height: CGFloat, _ end: LoomPresentedWindow.ResizeEnd = .pulled) {
             window.root.frame.size = CGSize(width: width, height: height)
-            window.resizedBySystem()
+            window.tellFrame()
             window.resizeEnded(end)
         }
         resize(700, 200)
