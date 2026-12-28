@@ -21,10 +21,7 @@ final class RustBlurLayerTests: XCTestCase {
     }
 
     private func open(_ source: String) throws -> (view: LoomView, page: LoomRustPage) {
-        if !LoomRustPage.isOn {
-            LoomRustPage.isOn = true
-            addTeardownBlock { LoomRustPage.isOn = false }
-        }
+        if !LoomRustPage.isOn { LoomRustPage.isOn = true; addTeardownBlock { LoomRustPage.isOn = false } }
         let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 160, height: 120), trust: .app)
         view.updateNow()
         let page = try XCTUnwrap(view.rustPage)
@@ -39,9 +36,7 @@ final class RustBlurLayerTests: XCTestCase {
         return all(try XCTUnwrap(view.layer)).filter { !swift.contains(ObjectIdentifier($0)) }
     }
 
-    private func blurs(_ style: String, inside: String = "") throws -> [CALayer] {
-        try drawn(style, inside: inside).filter { $0.backgroundFilters?.isEmpty == false }
-    }
+    private func blurs(_ style: String, inside: String = "") throws -> [CALayer] { try drawn(style, inside: inside).filter { $0.backgroundFilters?.isEmpty == false } }
 
     func testABlurIsOnTheLayerNextToWhatItBlurs() throws {
         for style in ["", ".cornerRadius(16)", ".opacity(0.6)", ".rotation(8)", ".cornerRadius(16).shadow(color: .black, radius: 8, y: 2, opacity: 0.3)", ".shadow(color: .black, radius: 8).rotation(8).opacity(0.6)"] {
@@ -61,6 +56,11 @@ final class RustBlurLayerTests: XCTestCase {
         XCTAssertNotNil(parent.backgroundColor)
         XCTAssertFalse(parent.masksToBounds)
         XCTAssertEqual(try layers(open("Text(\"Header\").blur(6)").view).flatMap { $0.filters ?? [] }.map { "\(type(of: $0))" }, ["CAFilter"]); XCTAssertEqual(try layers(open("ZStack { Text(\"Header\").shadow(radius: 4, y: 3) }").view).filter { $0.shadowOpacity > 0 }.count, 1, "shadow"); for moved in ["", ".offset(x: 20)", ".rotation(8)", ".scale(1.2)", ".rotation(8).offset(x: 20)"] { let found = try layers(open("ZStack { Rect().fill(\"#ff8800\").frame(width: 80, height: 50); Rect().fill(\"#0088ff\").frame(width: 80, height: 50)" + moved + ".blend(\"multiply\") }.frame(width: 160, height: 120)").view).filter { $0.compositingFilter != nil }; XCTAssertEqual(found.count, 1, moved); XCTAssertEqual(found.first.flatMap { blend in blend.superlayer?.sublayers?.prefix { $0 !== blend }.isEmpty }, false, moved) }
+    }
+
+    func testAMaterialIsCutByTheRoundClipOfItsElement() throws {
+        let made = try drawn(".backdrop(material: \"window\").cornerRadius(16, curve: \"continuous\").clip()").compactMap { $0 as? LoomLayer }.filter { $0.surface?.material != nil }
+        XCTAssertEqual(made.map(\.cornerRadius), [16]); XCTAssertEqual(made.map(\.masksToBounds), [true]); XCTAssertEqual(made.map(\.modelCornerContinuous), [true])
     }
 
     func testAFadingBlurIsTheOneOfSwift() throws {
