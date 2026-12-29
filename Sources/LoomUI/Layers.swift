@@ -1903,7 +1903,7 @@ final class TextLayer: LoomLayer {
             return
         }
         var carried: CGFloat = 0
-        if let current = pathLetters, !current.matches(box, color, bounds.size, contentsScale) || !current.builtFor(spec) {
+        if let current = pathLetters, !current.matches(box, color, bounds.size, contentsScale) || !current.builtFor(spec) || current.moves == TextLayer.reducesMotion() {
             carried = current.travelled(spec) ?? 0
             pathLetters = nil
             current.remove()

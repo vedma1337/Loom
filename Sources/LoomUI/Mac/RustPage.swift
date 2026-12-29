@@ -216,7 +216,7 @@ final class LoomRustPage: LoomRustSessionHost, LoomSegmentsWheelTarget, LoomPage
     private var drawn: [UInt64: Drawn] = [:], elementBytes = [UInt8](repeating: 0, count: 4096), isWorking = false, waiting: (reason: LoomRustTimes.Reason, swift: Double)?
     private var places: [LoomRustPlace] = [], slid: Int?, shown: CGFloat = 0
     private(set) var isLive = false, hasFailed = false, hasBusy = false
-    var reducesMotion = LoomAccessibilityDisplay.reduceMotion() { didSet { if reducesMotion != oldValue { surfaceChanged() } } }
+    var reducesMotion = LoomAccessibilityDisplay.reduceMotion() { didSet { if reducesMotion != oldValue { surfaceChanged(); drawn.values.forEach { ($0.layer as? TextLayer)?.layoutAttachments() } } } }
     var shownContent: CALayer? { isLive ? root : nil }
     private var isTicking = false
     private weak var adopted: CALayer?
@@ -747,6 +747,16 @@ final class LoomRustPage: LoomRustSessionHost, LoomSegmentsWheelTarget, LoomPage
             if let paint = Self.directLeaf(view.pipeline, page: self, kind, style, leaf.font, leaf.foreground, frame.size, textFlags) {
                 if let old { drawn[id] = nil; clear(old) }
                 return paint
+            }
+            if kind == .text, style.followsPath {
+                let e = Element.hostedLeaf(kind: .text, style: style, font: leaf.font, foreground: leaf.foreground, size: frame.size)
+                let layer = old?.layer as? TextLayer ?? TextLayer()
+                layer.renderer = view.renderer; layer.owner = e; e.renderObject = layer
+                layer.contentsScale = view.themeScale; layer.rasterSpace = view.renderSpace
+                _ = view.pipeline.textSystem.box(e, maxWidth: frame.width)
+                layer.bounds.size = frame.size
+                layer.configure(e, theme: view.appliedTheme)
+                return keep(layer, [e])
             }
             if kind == .picture, leaf.kind == .image, style.isPlainLeaf, !view.nativeKinds.contains(.image), !style.image.hasPrefix(LoomFlights.ghostPrefix) {
                 let renderer = view.renderer, source = view.images
@@ -2700,12 +2710,6 @@ enum LoomRustFallbacks {
             try? Data(lines.utf8).write(to: URL(fileURLWithPath: path + ".names"))
         }
     }
-    #if DEBUG
-    static func noteWake(_ document: Document, _ caller: StaticString) {
-        if LoomSwiftTrial.enabled { write("wake", document.pageID, String(describing: caller), "layout.deferred") }
-        else if getenv("TG_RUST_UI_LOG") != nil { write("wake", document.rustSignature, String(describing: caller), "") }
-    }
-    #endif
     static func noteLive(_ name: String) {
         let log = getenv("TG_RUST_UI_LOG").map { String(cString: $0) + "\t" } ?? ""
         if live.insert(log + name).inserted { write("live", name, "", "") }
