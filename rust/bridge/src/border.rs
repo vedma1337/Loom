@@ -6570,6 +6570,7 @@ mod page_tests {
     }
 
     mod selection;
+    mod key_entry;
     mod search_focus;
 
     #[test]
