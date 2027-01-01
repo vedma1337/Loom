@@ -142,6 +142,7 @@ public final class LoomUserPrelude {
     private var queued: (generation: Int, screens: [String: Screen], compile: (Screen) -> Void)?
     private var openingDeadline: DispatchTime?
     private var late: Set<String> = []
+    private var opened: [String] = []
     private let openings = DispatchGroup(), openers = DispatchSemaphore(value: 2)
     private var unreadable: Set<String> = []
     private var retries = 0
@@ -285,6 +286,7 @@ public final class LoomUserPrelude {
     }
 
     func lookup(id: String, bundled: Document, resolver: LoomScreenResolver, opening: Bool) -> (Document, LoomScreenOrigin)? {
+        if opening, Thread.isMainThread { locked { opened = [id] + opened.prefix(7).filter { $0 != id } } }
         guard let (url, host, entry, unavailable) = locked({ () -> (URL, Host, Entry?, Bool)? in
             guard let components, let host else { return nil }
             counts.lookups += 1
@@ -643,13 +645,16 @@ public final class LoomUserPrelude {
         func compile(_ screen: Screen) {
             tally.add(process(screen, skin: skin, prelude: prelude, preludeKey: preludeKey, generation: generation, host: host, pass: pass))
         }
+        func next(_ screen: Screen) {
+            if ids == nil { takeQueued(screen.id)?() } else { compile(screen) }
+        }
         func run(_ screens: [Screen], priority: QualityOfService, concurrency: Int, process: @escaping (Screen) -> Void) {
             Self.run(screens, name: "compile", priority: priority, concurrency: concurrency, cancelled: { !self.isCurrent(generation) }, process: process)
         }
         func advance(_ remaining: ArraySlice<Screen>) {
             if !remaining.isEmpty, self.isCurrent(generation) {
                 let batch = remaining.prefix(8)
-                run(Array(batch), priority: maxBackground > 1 ? .utility : .background, concurrency: maxBackground) { ids == nil ? self.takeQueued($0.id)?() : compile($0) }
+                run(Array(batch), priority: maxBackground > 1 ? .utility : .background, concurrency: maxBackground, process: next)
                 return self.queue.async { advance(remaining.dropFirst(batch.count)) }
             }
             defer { self.finish() }
@@ -660,13 +665,14 @@ public final class LoomUserPrelude {
             guard self.isCurrent(generation) else { return }
             self.completeWarm(tally, count: wanted.count, host: host, full: ids == nil, started: started)
         }
-        let later = wanted.filter { !open.contains($0.id) }
-        if ids == nil {
-            let screens = Dictionary(later.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
-            locked { if self.generation == generation { queued = (generation, screens, compile) } }
+        let screens = Dictionary(wanted.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let recent = locked {
+            if ids == nil, self.generation == generation { queued = (generation, screens, compile) }
+            return opened.filter(open.contains)
         }
-        run(wanted.filter { open.contains($0.id) }, priority: .utility, concurrency: maxConcurrent, process: compile)
-        advance(later[...])
+        let front = recent.compactMap { screens[$0] } + wanted.filter { open.contains($0.id) && !recent.contains($0.id) }
+        run(front, priority: .utility, concurrency: maxConcurrent, process: next)
+        advance(wanted.filter { !open.contains($0.id) }[...])
     }
 
     private func completeWarm(_ tally: Tally, count: Int, host: Host, full: Bool, started: Date) {

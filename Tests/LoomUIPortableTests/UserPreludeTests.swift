@@ -617,6 +617,56 @@ final class UserPreludeTests: XCTestCase {
         XCTAssertEqual(counter.counts.main, 0)
     }
 
+    func testAnOpenedScreenDoesNotWaitForTheOtherOpenScreens() throws {
+        try writeComponents("let pageInset = 40")
+        let store = LoomUserPrelude(), reached = DispatchSemaphore(value: 0), gate = DispatchSemaphore(value: 0)
+        let compile = LoomCompilation.compile, slow = ["a.first", "a.second", "a.third"]
+        LoomCompilation.compile = { source, prelude, libraries, trust in
+            if source.contains("slow") {
+                reached.signal()
+                gate.wait()
+            }
+            return try compile(source, prelude, libraries, trust)
+        }
+        for id in slow { sources[id] = "Text(\"slow \\(pageInset)\")" }
+        servedSources = sources
+        store.subscribedIDs = { Set(slow + ["settings.main"]) }
+        store.openingBudget = 10
+        let resolver = install(store, waits: false)
+        for _ in 0..<2 { XCTAssertEqual(reached.wait(timeout: .now() + 10), .success) }
+        XCTAssertEqual(resolver.resolve(id: "settings.main", bundled: try bundled("settings.main"), opening: true).1, .userPrelude(componentsFile))
+        for _ in slow { gate.signal() }
+        XCTAssertTrue(store.waitUntilIdle())
+        for id in slow { XCTAssertEqual(store.status(id: id), .applied, id) }
+    }
+
+    func testTheScreenOpenedBeforeTheListIsReadyCompilesFirst() throws {
+        try writeComponents("let pageInset = 40")
+        let store = LoomUserPrelude(), ids = ["a.first", "a.second", "a.third", "z.opened"], lock = NSLock()
+        let compile = LoomCompilation.compile
+        var order: [String] = [], give: (([LoomUserPrelude.Screen]?) -> Void)?
+        LoomCompilation.compile = { source, prelude, libraries, trust in
+            lock.withLock { order += ids.filter(source.contains) }
+            return try compile(source, prelude, libraries, trust)
+        }
+        for id in ids { sources[id] = "Text(\"\(id) \\(pageInset)\")" }
+        servedSources = sources
+        store.subscribedIDs = { Set(ids) }
+        store.maxConcurrent = 1
+        let asked = expectation(description: "the pass asks for the screens")
+        let resolver = install(store, waits: false, screens: { completion in
+            lock.withLock { give = completion }
+            asked.fulfill()
+        })
+        wait(for: [asked], timeout: 10)
+        XCTAssertEqual(resolver.resolve(id: "z.opened", bundled: try bundled("z.opened"), opening: true).1, .userPreludeFallback(componentsFile, LoomUserPrelude.waitingReason))
+        lock.withLock { order = [] }
+        lock.withLock { give }?(screens())
+        XCTAssertTrue(store.waitUntilIdle())
+        XCTAssertEqual(order.first, "z.opened")
+        XCTAssertEqual(Set(order), Set(ids))
+    }
+
     func testAServedScreenChangeCompilesThatScreenAgain() throws {
         let (store, resolver) = try installed()
         served["settings.main"] = "update-1"
