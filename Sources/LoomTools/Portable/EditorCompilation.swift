@@ -17,5 +17,3 @@ struct EditorCompilation {
                                                 modules: configuration.moduleResolver, sourceID: configuration.sourceID)
     }
 }
-
-extension LoomCompilation.Failure: LoomPreviewCompilationFailure {}
