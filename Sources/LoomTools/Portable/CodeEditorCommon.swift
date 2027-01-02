@@ -16,15 +16,8 @@ public struct LoomCodeDiagnostic: Equatable {
 }
 
 struct CodeCompletionSource {
-    var data = LoomCompletionData() {
-        didSet {
-            libraryNames = Set(data.libraries.map(\.name))
-        }
-    }
+    var data = LoomCompletionData()
     var jsonItems: [LoomCompletionItem] = []
-    private(set) var libraryNames: Set<String> = []
-
-    mutating func forgetScope() { data.forgetEditor() }
 }
 
 extension LoomCodeEditorView {
@@ -48,11 +41,9 @@ extension LoomCodeEditorView {
         }
     }
 
-    var indexedCompletion: LoomCompletionData { completion }
-
     public func completions(_ text: String, cursor: Int) -> (range: NSRange, items: [LoomCompletionItem]) {
         guard language == .loom else { return (NSRange(location: cursor, length: 0), []) }
-        let result = LoomCompletion.complete(text, cursor: cursor, data: indexedCompletion)
+        let result = LoomCompletion.complete(text, cursor: cursor, data: completion)
         return (result.range, result.items)
     }
 }

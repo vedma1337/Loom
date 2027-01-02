@@ -101,6 +101,8 @@ public struct LoomNativePreview {
 
 public typealias LoomNativeControlPreview = (_ element: LoomMediaSlot, _ size: CGSize, _ scale: CGFloat) -> LoomNativePreview?
 
+public protocol LoomThemedHost: AnyObject { func wear(_ theme: LoomTheme) }
+
 open class LoomHostedControl: LoomHostProvider {
     public var nativeHost: LoomHost
     public let followsAncestorOpacity: Bool, followsAncestorMotion: Bool, followsAncestorTransforms: Bool
@@ -114,5 +116,5 @@ open class LoomHostedControl: LoomHostProvider {
 
     open var hitPolicy: LoomNativeHitPolicy { .view }
     open func frame(for rect: CGRect) -> CGRect { keepsSize ? CGRect(origin: rect.origin, size: nativeHost.frame.size) : rect }
-    open func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) { apply?(element) }
+    open func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) { (nativeHost as? LoomThemedHost)?.wear(theme); apply?(element) }
 }

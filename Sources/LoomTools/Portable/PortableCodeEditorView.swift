@@ -19,7 +19,7 @@ public protocol LoomUndoing: AnyObject {
 extension UndoManager: LoomUndoing {}
 #endif
 
-public final class LoomCodeEditorView: LoomHostView {
+public final class LoomCodeEditorView: LoomHostView, LoomThemedHost {
     private static let font = FontSpec(size: 12.5, weight: "regular", monospaced: true)
     private static let hoverDelay = 0.22
     private static let maximumCompletions = 300
@@ -32,7 +32,6 @@ public final class LoomCodeEditorView: LoomHostView {
     public private(set) var text = ""
     public var isEditable = true { didSet { if isEditable != oldValue { page.handle("allow", [.bool(isEditable)]) } } }
     public var appliedText: String? { didSet { if let appliedText { send("mark", appliedText) } else { page.handle("mark", [.list([])]) } } }
-    public var theme: LoomTheme? { didSet { wearTheme() } }
 
     let page: LoomApplicationPage
     #if LOOM_PORTABLE
@@ -108,7 +107,7 @@ public final class LoomCodeEditorView: LoomHostView {
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil else {
-            completionSource.forgetScope()
+            completionSource.data.forgetEditor()
             keys = nil
             page.handle("leave")
             return
@@ -120,13 +119,12 @@ public final class LoomCodeEditorView: LoomHostView {
             return false
         }
         #endif
-        wearTheme()
     }
 
     public func setText(_ text: String, language: Language) {
         guard text != self.text || language != self.language else { return }
         (self.text, self.language) = (text, language)
-        if language != .loom { completionSource.forgetScope() }
+        if language != .loom { completionSource.data.forgetEditor() }
         send("open", text, [.string(language.rawValue)])
     }
 
@@ -156,7 +154,7 @@ public final class LoomCodeEditorView: LoomHostView {
         page.platformView.updateNow()
     }
 
-    func completionChanged() { page.handle("know", [.list(completionSource.libraryNames.map(Value.string)), .list(completionSource.jsonItems.map(\.record))]) }
+    func completionChanged() { page.handle("know", [.list(Set(completionSource.data.libraries.map(\.name)).map(Value.string)), .list(completionSource.jsonItems.map(\.record))]) }
 
     public func insert(_ template: String, importing library: String? = nil) {
         guard isEditable else { return }
@@ -165,13 +163,11 @@ public final class LoomCodeEditorView: LoomHostView {
         send("insert", template)
     }
 
-    private func wearTheme() {
-        let nearest = theme ?? sequence(first: superview) { $0?.superview }.lazy.compactMap { ($0 as? any LoomPageView)?.theme }.first
-        let next = CodeEditorInk(isDark: nearest?.isDark ?? false)
-        guard next != ink || theme != nil else { return }
-        ink = next
+    public func wear(_ theme: LoomTheme) {
+        guard theme.isDark != ink.isDark else { return }
+        ink = CodeEditorInk(isDark: theme.isDark)
         page.update(context: LoomUIContext(theme: ink.theme(), localize: { $0 }), themeOnly: true)
-        page.handle("wear", [.bool(ink.isDark), Self.colors(theme ?? (ink.isDark ? .dark : .light)), Self.colors(.light), Self.colors(.dark)])
+        page.handle("wear", [.bool(ink.isDark), Self.colors(ink.isDark ? .dark : .light), Self.colors(.light), Self.colors(.dark)])
     }
 
     private func takesShortcut(_ event: LoomInputEvent) -> Bool {
@@ -223,7 +219,7 @@ public final class LoomCodeEditorView: LoomHostView {
             let (range, insert) = completion.completionEdit(for: item, in: text, prefix: prefix)
             page.handle("choose", [.int(range.location), .int(range.length), .string(insert), .bool(item.retriggerCompletion)])
         case "sign":
-            let help = LoomCompletion.signatureHelp(text, cursor: first, data: indexedCompletion)
+            let help = LoomCompletion.signatureHelp(text, cursor: first, data: completion)
             page.handle("sign", [.int(first), help?.record ?? .null, .double(help?.width ?? 0)])
         default: break
         }
@@ -238,7 +234,7 @@ public final class LoomCodeEditorView: LoomHostView {
     private func declaration(at point: CGPoint, _ held: LoomModifierFlags) -> (name: NSRange, declaration: NSRange?)? {
         guard !held.isDisjoint(with: [.command, .option]) else { return nil }
         page.handle("aim", [.double(Double(point.x)), .double(Double(point.y))])
-        guard let aim, let (range, doc) = LoomCompletion.documentation(text, at: aim, data: indexedCompletion) else { return nil }
+        guard let aim, let (range, doc) = LoomCompletion.documentation(text, at: aim, data: completion) else { return nil }
         if case let .document(place)? = doc.sourceLocation { return (range, place) }
         return (range, nil)
     }
@@ -257,7 +253,7 @@ public final class LoomCodeEditorView: LoomHostView {
     }
 
     func showDocumentation(at offset: Int) {
-        guard language == .loom, let (range, doc) = LoomCompletion.documentation(text, at: offset, data: indexedCompletion) else { return }
+        guard language == .loom, let (range, doc) = LoomCompletion.documentation(text, at: offset, data: completion) else { return }
         page.handle("document", [.int(range.location), .int(range.length), doc.record])
     }
 }

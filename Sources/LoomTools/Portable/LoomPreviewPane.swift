@@ -4,7 +4,7 @@ import LoomCompiler
 import LoomCore
 @_spi(LoomTools) import LoomUI
 
-public final class LoomPreviewPane: LoomHostView, LoomConsentSubject {
+public final class LoomPreviewPane: LoomHostView, LoomConsentSubject, LoomThemedHost {
     private static let compileQueue = DispatchQueue(label: "LoomPreviewPane.compile", qos: .userInitiated)
     private static let minimumSide: CGFloat = 120
     private static let gateDocument = Result { try LoomCompiler.compile(EditorChromeDocuments.consentGate, trust: .app) }
@@ -69,6 +69,16 @@ public final class LoomPreviewPane: LoomHostView, LoomConsentSubject {
     private func fillPane() {
         preview?.frame = previewFrame
         consentGate?.frame = bounds
+    }
+
+    public func wear(_ theme: LoomTheme) {
+        guard theme.isDark != isDark else { return }
+        let images = configuration.context.theme.images
+        configuration.context.theme = theme
+        configuration.context.theme.images = images
+        page?.update(context: previewContext, themeOnly: true)
+        prepareCanvas()
+        consentGate?.update(context: gateContext)
     }
 
     public func configure(_ configuration: LoomEditorConfiguration) {
