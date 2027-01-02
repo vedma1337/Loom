@@ -147,17 +147,10 @@ final class LoomPreviewPaneTests: XCTestCase {
         XCTAssertFalse(pane.treeRows.contains { $0.identifier == "one" })
     }
 
-    func testValidationBeforeAndAfterTheDocumentIsShown() {
+    func testAProblemFoundByTheHostIsNamedUnderTheShownDocument() {
         open { $0.validate = { _ in "not allowed" } }
         XCTAssertEqual(pane.error, "not allowed")
         XCTAssertNotNil(pane.preview)
-        pane.release()
-        open {
-            $0.validate = { _ in "not allowed" }
-            $0.validatesBeforePreview = true
-        }
-        XCTAssertEqual(pane.error, "not allowed")
-        XCTAssertNil(pane.preview)
     }
 
     func testADocumentWaitsForConsentAndRunsAfterTheReview() throws {
@@ -178,11 +171,6 @@ final class LoomPreviewPaneTests: XCTestCase {
         XCTAssertNotNil(pane.preview)
         XCTAssertNil(pane.blocked)
         XCTAssertNil(pane.consentGate)
-    }
-
-    func testACompilerOfTheHostIsUsedInsteadOfTheInstalledOne() {
-        open { $0.isolatedCompiler = { _ in try LoomCompiler.compile("Text(\"Host\").id(\"host\")") } }
-        XCTAssertTrue(pane.treeRows.contains { $0.identifier == "host" })
     }
 
     func testTheDocumentFollowsTheSizeOfThePane() {

@@ -107,17 +107,15 @@ public final class LoomPreviewPane: LoomHostView, LoomConsentSubject {
         switch result {
         case let .failure(error): session.fail(error)
         case let .success(compiled):
-            let problem = configuration.validatesBeforePreview ? configuration.validate?(compiled.document) : nil
-            let consent = problem == nil ? LoomEditorConsent.installed?.check(self, compiled.document, compiled.source) ?? .allowed : .allowed
-            switch session.evaluate(compiled, validatesBeforePreview: configuration.validatesBeforePreview, preValidationError: problem, consent: consent) {
+            switch session.evaluate(compiled, consent: LoomEditorConsent.installed?.check(self, compiled.document, compiled.source) ?? .allowed) {
             case .show:
                 do {
                     try show(compiled.document)
                     session.activate(compiled)
-                    if !configuration.validatesBeforePreview, let problem = configuration.validate?(compiled.document) { throw LoomCompilation.Failure(message: problem) }
+                    if let problem = configuration.validate?(compiled.document) { throw LoomCompilation.Failure(message: problem) }
                 } catch { fail(error) }
             case let .blocked(title, detail): block(title: title, detail: detail)
-            case .error, .recompile: break
+            case .recompile: break
             }
         }
         onChange?()
@@ -209,7 +207,7 @@ public final class LoomPreviewPane: LoomHostView, LoomConsentSubject {
                 do { try show(pending.document) } catch { fail(error) }
                 onChange?()
             case .recompile: update(source: source, immediately: true)
-            case .blocked, .error: break
+            case .blocked: break
             }
         }
     }

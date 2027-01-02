@@ -62,7 +62,6 @@ protocol LoomPreviewCompilationFailure {
 enum LoomPreviewSessionTransition {
     case show
     case blocked(title: String, detail: String)
-    case error(String)
     case recompile
 }
 
@@ -91,11 +90,7 @@ struct LoomPreviewSessionState<Compilation> {
         }
     }
 
-    mutating func evaluate(_ pending: Compilation, validatesBeforePreview: Bool, preValidationError: String?, consent: LoomEditorConsentState) -> LoomPreviewSessionTransition {
-        if validatesBeforePreview, let problem = preValidationError {
-            error = problem
-            return .error(problem)
-        }
+    mutating func evaluate(_ pending: Compilation, consent: LoomEditorConsentState) -> LoomPreviewSessionTransition {
         switch consent {
         case let .blocked(title, detail):
             blockedCompilation = pending
