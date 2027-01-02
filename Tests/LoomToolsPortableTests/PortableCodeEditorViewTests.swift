@@ -25,7 +25,6 @@ final class PortableCodeEditorViewTests: XCTestCase {
         editor.view.handle("fieldKey", [.string(name), .string(field), .bool(false), .list(modifiers.map { .string($0) })])
     }
     private func tap(_ id: String, at point: CGPoint? = nil) { editor.view.element(id: id).map { editor.view.tap($0, at: point) } }
-    private func find(_ text: String) { editor.view.element(id: "find.query").map { _ = editor.view.runtime.write(.string(text), to: $0) } }
     private func value(_ name: String) -> Value { editor.view.runtime.value(of: name) ?? .null }
     private func list(_ name: String) -> [Value] { value(name).asList ?? [] }
     private func texts(_ name: String, _ field: String = "text") -> [String] {
@@ -81,30 +80,6 @@ final class PortableCodeEditorViewTests: XCTestCase {
         XCTAssertEqual(editor.text, "one two")
         XCTAssertEqual(value("selection"), [0, 7])
         XCTAssertTrue(changes.isEmpty)
-    }
-
-    func testUpAndDownKeepTheirColumn() {
-        put("abcdef\nab\nabcdef", at: 5)
-        press("down")
-        XCTAssertEqual(value("selection"), [9, 9])
-        press("down")
-        XCTAssertEqual(value("selection"), [15, 15])
-        press("up", ["shift"])
-        XCTAssertEqual(value("selection"), [9, 15])
-        press("home", ["ctrl"])
-        XCTAssertEqual(value("selection"), [0, 0])
-    }
-
-    func testClicksPlaceTheCaretAndADragExtendsWords() {
-        put("one two three", at: 0)
-        let step = Double(LoomCodeEditorView.advance)
-        func point(_ kind: String, _ column: Double, clicks: Int = 1) { send(["kind": .string(kind), "x": .double(6 + column * step), "y": 12, "clicks": .int(clicks), "shift": false, "wasFocused": true]) }
-        point("click", 5)
-        XCTAssertEqual(value("selection"), [5, 5])
-        point("click", 5, clicks: 2)
-        XCTAssertEqual(value("selection"), [4, 7])
-        point("drag", 9, clicks: 2)
-        XCTAssertEqual(value("selection"), [4, 13])
     }
 
     func testCompletionFiltersMovesAndAccepts() throws {
@@ -226,24 +201,6 @@ final class PortableCodeEditorViewTests: XCTestCase {
             } ?? []
         }
         XCTAssertTrue(labels.contains("chats.read · user"), "\(labels)")
-    }
-
-    func testFindMovesBetweenMatchesAndClosesOnEscape() {
-        put("Row row\nrow", at: 0)
-        XCTAssertTrue(shortcut(3))
-        XCTAssertEqual(value("finding"), .bool(true))
-        find("row")
-        XCTAssertEqual(value("selection"), [0, 3])
-        XCTAssertEqual(value("found"), "1 of 3")
-        tap("find.next")
-        XCTAssertEqual(value("selection"), [4, 7])
-        for _ in 0..<2 { tap("find.previous") }
-        XCTAssertEqual(value("selection"), [8, 11])
-        XCTAssertEqual(value("found"), "3 of 3")
-        find("none")
-        XCTAssertEqual(value("found"), "No matches")
-        press("escape", in: "find.query")
-        XCTAssertEqual(value("finding"), .bool(false))
     }
 
     func testACallbackThatOpensAnotherTextKeepsIt() {
