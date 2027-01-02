@@ -3938,7 +3938,15 @@ pub(super) fn answer(id: u64, live: &mut LivePage, request: &[Input<'_>], reason
                 [scroll, distance] => Some(slide(*scroll, *distance)?),
                 _ => return None,
             };
-            let f = named_rect(live, name, skip_hidden, slide, false, reason)?;
+            // The host places its view while the page is being shown, so it needs the frame of this layout and not the one on screen.
+            let f = if matches!(placement, [Input::Text("presentation")]) {
+                let at = live.page.named_instance(name)?;
+                let snapshot = live.page.snapshot().ok()?;
+                let laid = snapshot.layout.laid_instance(snapshot.session, at)?;
+                live.page.scroll_frame(laid, None).ok()??
+            } else {
+                named_rect(live, name, skip_hidden, slide, false, reason)?
+            };
             w.floats(&[f.x, f.y, f.width, f.height])?;
             if placement.len() == 1 {
                 let at = live.page.named_instance(name)?;
@@ -5774,6 +5782,26 @@ VStack { Rect().frame(width: 40, height: 30).id("row").disabled(locked) }.disabl
             assert_eq!(ask(&[Text("effectFly"), corner, nowhere, Null, Int(0)]), None);
         }
         assert!(crate::free(id));
+    }
+
+    #[test]
+    fn the_host_of_a_box_gets_the_frame_of_the_layout_that_is_being_shown() {
+        use Input::{Bool, Text};
+        let mut stage = super::super::stage::Stage::open(r#"Rect().fill("blue").fillWidth().fillHeight().id("box")"#);
+        let height = |id, placement| {
+            let reply = query(id, &[Text("rect"), Text("box"), Bool(false), Text(placement)]).unwrap();
+            f64::from_le_bytes(reply[24..32].try_into().unwrap())
+        };
+        let heights = |id| [height(id, "presentation"), height(id, "morph")];
+        stage.size = [200., 56.];
+        assert_eq!(stage.draw(0., &[]), None);
+        assert!(crate::page_presented(stage.id, crate::with_page_snapshot(stage.id, |s| s.revision).unwrap()));
+        assert_eq!(heights(stage.id), [56., 56.]);
+        stage.size = [200., 734.];
+        assert_eq!(stage.draw(0.1, &[]), None);
+        assert_eq!(heights(stage.id), [734., 56.]);
+        assert!(crate::page_presented(stage.id, crate::with_page_snapshot(stage.id, |s| s.revision).unwrap()));
+        assert_eq!(heights(stage.id), [734., 734.]);
     }
 
     #[test]
