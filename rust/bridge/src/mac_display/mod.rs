@@ -3116,6 +3116,11 @@ impl Presenter {
                                 style.rect(text_frame(Frame { y: lines.top(frame, line.height, 0.), height: line.height, ..frame }));
                             }
                             let direct = item.kind == Kind::Text as u8 && labels.as_ref().is_some_and(|host| host.direct);
+                            // A plain text layer only knows the system font.
+                            shaped |= direct && labels.as_ref().and_then(|host| host.fonts).is_some_and(|fonts| {
+                                let role = Some(name(role)).filter(|role| !role.is_empty()).unwrap_or("body");
+                                fonts.has_family(role, values.double(size), Some(name(weight_name)).filter(|weight| !weight.is_empty()))
+                            });
                             let rich = spans != Value::Null || !matches!(last(67), Value::Null | Value::Bool(false));
                             if rich { node.resource = s.layout.theme.generation(); }
                             apply_uniform_span(style, spans, values, &s.layout.theme);
@@ -4623,6 +4628,27 @@ fn tiled_text_and_edit_count_keep_separate_flags() {
     assert_ne!(twice & TILED_TEXT, 0);
     assert_ne!(twice & CHANGING_TEXT, 0);
     assert!(crate::free(handle) && crate::free(page));
+}
+
+#[test]
+fn a_plain_text_in_a_family_of_the_theme_is_drawn_by_the_host() {
+    use crate::{Input::{Bool, Double, List, Text}, page::{PageFonts, host::tests::hosted_document, motion_tests::test_document}};
+    let page = hosted_document(&test_document(r#"VStack { Text("A"); Text("B").font(.row); Text("C").font(size: 20); Text("D").font(.address) }"#), 1);
+    let font = |name, family| [Text(name), Double(14.), Double(400.), Text(family), Bool(false), Text("")];
+    let shaped = |family, address| {
+        let plain = [font("body", family), font("row", family), font("address", family)].concat();
+        let fonts = PageFonts::read(List(&[List(&plain), List(&font("address", address)), List(&[])])).unwrap();
+        let fonts: &'static PageFonts = Box::leak(Box::new(fonts));
+        let tree = crate::page::with_display(page, |s, labels| {
+            (labels.direct, labels.fonts) = (true, Some(fonts));
+            Presenter::default().collect_frame(s, 2., &mut None, Some(labels))
+        }).flatten().unwrap();
+        tree.nodes.iter().filter(|(_, n)| n.style.kind == 9).map(|(_, n)| n.style.flags & SHAPED_TEXT != 0).collect::<Vec<_>>()
+    };
+    assert_eq!(shaped("", ""), [false; 4]);
+    assert_eq!(shaped("Open Sans", "Open Sans"), [true; 4]);
+    assert_eq!(shaped("", "Menlo"), [false, false, false, true]);
+    assert!(crate::free(page));
 }
 
 #[test]

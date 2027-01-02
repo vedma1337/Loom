@@ -78,7 +78,7 @@ pub struct PageFonts {
 }
 
 impl PageFonts {
-    fn read(fonts: Input<'_>) -> Option<Self> {
+    pub(crate) fn read(fonts: Input<'_>) -> Option<Self> {
         if matches!(fonts, Input::Null) {
             return Some(Self::default());
         }
@@ -170,6 +170,11 @@ impl PageFonts {
 
     pub(crate) fn base(&self, style: &str) -> Option<&PageStyle> {
         self.plain.get(style).or_else(|| self.plain.get("body"))
+    }
+
+    pub(crate) fn has_family(&self, style: &str, size: Option<f64>, weight: Option<&str>) -> bool {
+        let font = PageFont { style: Some(style), size, weight, monospaced: None, digits: false, design: None, line_height: None, features: None };
+        self.own(&font).or_else(|| self.base(style)).is_some_and(|font| !font.family.is_empty())
     }
 
     fn plain(&self, font: &PageFont<'_>) -> Option<PageStyle> {
